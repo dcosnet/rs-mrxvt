@@ -287,11 +287,14 @@ impl App {
     pub fn handle_event(&mut self, ev: AppEvent, cols: u16, rows: u16) -> InputAction {
         match ev {
             AppEvent::Key(k) => self.handle_app_key(k, cols, rows),
-            AppEvent::Resize(_c, _r) => {
-                // The main loop compares `Renderer::size()` every tick and
-                // calls `manager.resize_all` on an actual change, so the PTY
-                // winsize and grid stay in sync with the window. Nothing to
-                // do here beyond acknowledging the event.
+            AppEvent::Resize(..) => {
+                // The main loop also compares `Renderer::size()` every tick
+                // and calls `manager.resize_all` on a change; applying the
+                // renderer-reported size here as well (the event payload is
+                // the raw outer size, still including the chrome) keeps every
+                // tab's PTY and VT grid in step even before the next tick.
+                // `resize_all` is idempotent.
+                self.manager.resize_all(cols, rows);
                 InputAction::Continue
             }
             AppEvent::FocusGained | AppEvent::FocusLost => InputAction::Continue,
@@ -937,6 +940,24 @@ mod tests {
         let mut app = App::new(cli, cfg).unwrap();
         let action = app.handle_event(AppEvent::Resize(120, 40), 40, 10);
         assert_eq!(action, InputAction::Continue);
+    }
+
+    /// Regression: a Resize event must propagate to every tab's PTY and VT
+    /// grid. Before this was fixed, `resize_all` only ran once at startup,
+    /// so maximizing the window left the grid at its old size while the
+    /// renderer drew a frame at the new size — crashing on out-of-bounds
+    /// grid indexing.
+    #[test]
+    fn resize_event_resizes_all_tabs() {
+        let mut app = mock_app();
+        let (cols, rows) = app.manager.active_tab().unwrap().size();
+        assert_eq!((cols, rows), (80, 24), "tab should start at config defaults");
+
+        // 40 total rows minus the 2-row chrome the renderer reports.
+        app.handle_event(AppEvent::Resize(120, 40), 120, 38);
+        for tab in &app.manager.tabs {
+            assert_eq!(tab.size(), (120, 38), "every tab must track the window");
+        }
     }
 
     #[test]

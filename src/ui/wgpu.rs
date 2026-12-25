@@ -509,6 +509,10 @@ impl WgpuRenderer {
             let display_offset = grid.display_offset();
             let start_line = -(display_offset as i32);
             let render_rows = term_rows.min(screen_lines);
+            // Clamp to the grid: the frame can arrive before the grid has
+            // caught up with a window resize (see render_terminal_grid in
+            // tui.rs).
+            let grid_cols = grid.columns();
 
             // Selection span per row (grid coordinates, like the TUI backend).
             let selection = &app.session.selection;
@@ -532,7 +536,7 @@ impl WgpuRenderer {
                 } else {
                     None
                 };
-                for col_idx in 0..cols {
+                for col_idx in 0..cols.min(grid_cols) {
                     let point = Point { line, column: Column(col_idx) };
                     let cell: &Cell = &grid[point];
 

@@ -178,29 +178,82 @@ sudo PREFIX=/usr make install  # installs to /usr
 ./target/release/rs-mrxvt --features lua -c ~/.config/rs-mrxvt/config.lua
 ```
 
-## 🎹 Keybindings (default)
+## 🎹 Hotkey Cheat Sheet (all modes)
 
-| Shortcut              | Action                                        |
-|-----------------------|-----------------------------------------------|
-| `Ctrl+Shift+T` / `Alt+N` | New tab (login shell)                      |
-| `Alt+Z`               | New tab running zsh (secondary shell)         |
-| `Alt+Shift+X`         | Close the currently focused tab               |
-| `Ctrl+Shift+W`        | Close tab (classic mrxvt binding)             |
-| `Ctrl+Shift+C` / `Ctrl+Insert` | Copy selection to clipboard          |
-| `Ctrl+Shift+V` / `Shift+Insert` | Paste from clipboard                |
-| `Ctrl+Shift+I`        | Toggle broadcast (all tabs)                   |
-| `Ctrl+Shift+P`        | Open command palette                          |
-| `Ctrl+Tab` / `Alt+Right` | Next tab (wraps)                           |
-| `Ctrl+Shift+Tab` / `Alt+Left` | Previous tab (wraps)                  |
-| `Alt+1` … `Alt+0`     | Go to tab N (1..10)                           |
-| `Shift+PageUp` / `Shift+PageDown` | Scroll scrollback a page       |
-| `Shift+Home` / `Shift+End` | Jump to top / bottom of scrollback       |
+### Normal mode — tabs
 
-Mouse: drag selects, double-click selects a word, triple-click selects a
-line, release copies (copy-on-select), middle-click pastes the primary
-selection, right-click pastes the clipboard, and the wheel scrolls the
-scrollback (or the alternate-screen program). `Shift+click` bypasses
-application mouse reporting so you can always select text.
+| Keys                                | Action                                |
+|-------------------------------------|---------------------------------------|
+| `Ctrl+Shift+T` or `Alt+N`           | New tab (default profile, login shell) |
+| `Alt+Z`                             | New tab running zsh (secondary shell)  |
+| `Ctrl+Shift+W` or `Alt+Shift+X`     | Close the focused tab                  |
+| `Ctrl+Tab` or `Alt+Right`           | Next tab (wraps)                       |
+| `Ctrl+Shift+Tab` or `Alt+Left`      | Previous tab (wraps)                   |
+| `Alt+1` … `Alt+9`                   | Jump to tab 1–9                        |
+| `Alt+0`                             | Jump to tab 10                         |
+
+### Normal mode — clipboard
+
+| Keys                                | Action                                |
+|-------------------------------------|---------------------------------------|
+| `Ctrl+Shift+C` or `Ctrl+Insert`     | Copy selection to clipboard (also via OSC 52) |
+| `Ctrl+Shift+V` or `Shift+Insert`    | Paste from clipboard                  |
+
+### Normal mode — scrollback
+
+| Keys                                | Action                                |
+|-------------------------------------|---------------------------------------|
+| `Shift+PageUp` / `Shift+PageDown`   | Scroll one page up / down             |
+| `Shift+Home`                        | Jump to top of scrollback             |
+| `Shift+End`                         | Jump back to the live bottom          |
+
+The status bar shows `↑N` while the viewport is scrolled into history;
+typing snaps it back to the bottom.
+
+### Normal mode — broadcast & palette
+
+| Keys                                | Action                                |
+|-------------------------------------|---------------------------------------|
+| `Ctrl+Shift+I`                      | Toggle broadcast to ALL tabs (red status bar when on) |
+| `Ctrl+Shift+P`                      | Open the command palette              |
+
+Any key not listed above is passed straight through to the shell (or to
+every shell when broadcasting). There is no default quit chord — close
+the last tab (`Ctrl+Shift+W`) or run **Quit** from the palette.
+
+### Command palette mode
+
+Open with `Ctrl+Shift+P`; type to fuzzy-filter every command
+(tabs, broadcast, clipboard, scrollback, reset, quit).
+
+| Keys                                | Action                                |
+|-------------------------------------|---------------------------------------|
+| `Up` / `Down`                       | Move the selection                    |
+| `Enter`                             | Run the selected command              |
+| printable keys                      | Refine the fuzzy query                |
+| `Backspace`                         | Delete a query character              |
+| `Ctrl+U`                            | Clear the query                       |
+| `Esc` or `Ctrl+C`                   | Close the palette                     |
+
+### Mouse
+
+| Input                               | Action                                |
+|-------------------------------------|---------------------------------------|
+| Left drag                           | Select text (line-based)              |
+| Double-click                        | Select word                           |
+| Triple-click                        | Select entire line                    |
+| Left release                        | Copy-on-select → primary + clipboard  |
+| Wheel up / down                     | Scrollback 3 lines per notch          |
+| Middle-click                        | Paste the primary selection           |
+| Right-click                         | Paste the clipboard                   |
+| `Shift` + click                     | Bypass application mouse reporting    |
+
+When the child program enables mouse reporting (`vim`, `htop`, …),
+clicks and the wheel are forwarded to it instead of selecting; hold
+`Shift` to force local selection. On the alternate screen with
+alternate-scroll enabled (e.g. `less`), the wheel is sent as arrow keys.
+
+### Customizing
 
 All bindings are rebindable in `config.toml` (`[macros]` maps a chord
 string to a command spec, e.g. `"Ctrl+Shift+R" = "ResetTerminal"` or
