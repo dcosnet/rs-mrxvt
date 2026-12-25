@@ -365,7 +365,12 @@ fn render_terminal_grid(
 
     // Visible viewport = `screen_lines()` starting from `topmost_line() + display_offset`.
     // We iterate row-by-row using grid indexing.
-    let cols = area.width as usize;
+    // Clamp the drawing area to the grid's actual size. The grid resize is
+    // asynchronous relative to the outer terminal's resize (and the PTY
+    // resize can fail outright, e.g. when the child has exited), so a frame
+    // can arrive while the grid is still smaller than `area` — indexing past
+    // `columns()` would panic.
+    let cols = (area.width as usize).min(grid.columns());
     let rows = area.height as usize;
     let screen_lines = grid.screen_lines();
     let display_offset = grid.display_offset();
@@ -715,6 +720,8 @@ fn drain_stale_input() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::backend::TestBackend;
+    use std::collections::HashMap;
     use crossterm::event::{MouseButton as CButton, MouseEventKind as CKind};
 
     fn mouse_ev(row: u16, col: u16, kind: CKind) -> crossterm::event::MouseEvent {
@@ -774,5 +781,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ev.col, 79);
+    }
+
+    fn test_tab(cols: u16, rows: u16) -> crate::terminal::TerminalTab {
+        let p = crate::config::Profile {
+            command: vec!["sh".into(), "-c".into(), "sleep 1".into()],
+            cwd: None,
+            tag: None,
+            env: HashMap::new(),
+            login_shell: false,
+        };
+        crate::terminal::TerminalTab::new("test".into(), &p, "/bin/sh", cols, rows, 1_000).unwrap()
+    }
+
+    /// Regression: a frame larger than the grid — the window grew/was
+    /// maximized and the frame arrives before (or despite) the grid resize —
+    /// must clamp to the grid instead of panicking on out-of-bounds cell
+    /// indexing.
+    #[test]
+    fn render_clamps_frame_larger_than_grid() {
+        let tab = test_tab(40, 10);
+        let sel = Selection::new();
+        let mut terminal = RataTerminal::new(TestBackend::new(200, 40)).unwrap();
+        terminal
+            .draw(|f| render_terminal_grid(f, &tab, f.area(), &sel, &theme::default_theme()))
+            .unwrap();
+    }
+
+    /// The common case must keep working: frame and grid agree on size.
+    #[test]
+    fn render_matching_sizes_still_works() {
+        let tab = test_tab(40, 10);
+        let sel = Selection::new();
+        let mut terminal = RataTerminal::new(TestBackend::new(40, 10)).unwrap();
+        terminal
+            .draw(|f| render_terminal_grid(f, &tab, f.area(), &sel, &theme::default_theme()))
+            .unwrap();
     }
 }

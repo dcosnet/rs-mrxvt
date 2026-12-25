@@ -250,10 +250,13 @@ impl TerminalTab {
     }
 
     /// Resize the underlying PTY and VT grid.
+    ///
+    /// The grid is resized first and even if the PTY resize fails (e.g. the
+    /// child already exited and the master fd reports EIO) — the renderer
+    /// must never see a grid smaller than the frame it was told to draw.
     pub fn resize(&mut self, cols: u16, rows: u16) -> anyhow::Result<()> {
-        self.pty.resize(cols, rows)?;
         self.term.resize(TermSize::new(cols, rows));
-        Ok(())
+        self.pty.resize(cols.max(2), rows.max(1))
     }
 
     /// Currently-visible terminal size.

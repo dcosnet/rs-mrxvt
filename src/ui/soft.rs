@@ -303,7 +303,9 @@ fn render_terminal_grid(
     use alacritty_terminal::term::TermMode;
 
     let grid = tab.term.grid();
-    let cols = (width / CELL_WIDTH) as usize;
+    // Clamp to the grid: the frame can arrive before the grid has caught up
+    // with a window resize (see render_terminal_grid in tui.rs).
+    let cols = ((width / CELL_WIDTH) as usize).min(grid.columns());
     let rows = (height / CELL_HEIGHT) as usize;
     let screen_lines = grid.screen_lines();
     let display_offset = grid.display_offset();
