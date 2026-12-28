@@ -104,5 +104,6 @@ Open an issue with:
 
 ## License
 
-By contributing, you agree your contributions are licensed under the MIT
-license covering the project.
+By contributing, you agree your contributions are licensed under the GNU
+General Public License, version 2 or (at your option) any later version,
+the license covering the project (see `LICENSE`).

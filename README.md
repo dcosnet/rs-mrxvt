@@ -164,8 +164,7 @@ cargo build --release --features gpu,lua,images
 ### Distro-agnostic install
 
 ```bash
-sudo make install              # installs to /usr/local by default
-sudo PREFIX=/usr make install  # installs to /usr
+sudo make install              # binary to /usr/bin, man page, example config
 ```
 
 ### Try it without installing
@@ -429,12 +428,12 @@ Wraps `cargo build` with feature-flag presets:
 
 ### install.sh
 
-Builds + copies binary, examples, and (optional) man page / .desktop file
-into `$PREFIX` (default `/usr/local`).
+Builds + copies the binary, the man page and the example config into
+`$PREFIX` (default `/usr`).
 
 ```bash
-sudo ./install.sh                  # /usr/local
-sudo ./install.sh /usr             # /usr
+sudo ./install.sh                  # /usr
+./install.sh ~/.local              # per-user, no sudo
 sudo ./install.sh --sysprep        # full pipeline: deps + build + install
 sudo ./install.sh --no-features    # TUI-only build (no GPU headers needed)
 ```

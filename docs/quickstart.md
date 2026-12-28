@@ -105,8 +105,8 @@ return {
 ## 6. Install system-wide
 
 ```bash
-sudo ./install.sh              # /usr/local/bin/rs-mrxvt
-sudo ./install.sh /usr         # /usr/bin/rs-mrxvt
+sudo ./install.sh              # /usr/bin/rs-mrxvt
+./install.sh ~/.local         # ~/.local/bin/rs-mrxvt, no sudo
 ```
 
 Or one-shot from a fresh checkout:

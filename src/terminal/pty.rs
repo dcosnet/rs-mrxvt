@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -46,9 +46,9 @@ use crate::config::Profile;
 /// and held for the lifetime of this `PtySession`. This is mandatory:
 /// `portable_pty` explicitly forbids calling `take_writer()` more than once,
 /// and dropping the writer sends EOF to the child process (its `Drop` impl
-/// writes `\n` + VEOF to the PTY). If we took a fresh writer per write — as
-/// an earlier version did — the first keystroke would kill the child shell
-/// and every subsequent keystroke would silently fail.
+/// writes `\n` + VEOF to the PTY). Taking a fresh writer per write would
+/// make the first keystroke kill the child shell and every later keystroke
+/// fail silently.
 pub struct PtySession {
     pub master: Box<dyn MasterPty + Send>,
     pub pid: u32,
@@ -170,8 +170,16 @@ fn build_command(profile: &Profile, fallback_shell: &str) -> Result<CommandBuild
         // GUI apps launched from rs-mrxvt can fail to find their display
         // environment. This matches the classic mrxvt `loginShell: True`
         // default.
+        //
+        // portable-pty picks the login shell from the builder's `SHELL`
+        // (then the password database), so put the configured
+        // `terminal.shell` there: without it the setting was ignored for
+        // every login-shell tab, which is the default. A profile `env`
+        // entry for SHELL, applied below, still wins.
         if profile.login_shell {
-            CommandBuilder::new_default_prog()
+            let mut cmd = CommandBuilder::new_default_prog();
+            cmd.env("SHELL", fallback_shell);
+            cmd
         } else {
             CommandBuilder::new(fallback_shell)
         }
@@ -269,6 +277,24 @@ mod tests {
             login_shell: false,
         };
         let _cmd = build_command(&p, "/bin/sh").unwrap();
+    }
+
+    #[test]
+    fn login_shell_uses_the_configured_shell() {
+        // No SHELL in the profile env: the login shell must be the
+        // configured `terminal.shell` (here /bin/sh), not the SHELL this
+        // test process inherited.
+        let p = Profile {
+            login_shell: true,
+            ..Profile::default()
+        };
+        let mut session = PtySession::spawn(&p, "/bin/sh", 40, 10).unwrap();
+        session.write_all(b"echo SH-$0-END; exit\n").unwrap();
+        let out = read_until(&mut session, "SH--sh-END", Duration::from_secs(5));
+        assert!(
+            out.contains("SH--sh-END"),
+            "expected login /bin/sh, got: {out:?}"
+        );
     }
 
     #[test]

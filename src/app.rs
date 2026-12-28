@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -1351,7 +1351,7 @@ mod tests {
         let mut app = mock_app();
         // The child prints the alt-screen switch from its own output (we
         // can't write it to stdin: the tty line discipline echoes ESC as a
-        // literal "^[" pair in canonical mode, so the parser never sees it).
+        // literal "^[" pair in line-buffered (ICANON) mode, so the parser never sees it).
         let profile = crate::config::Profile {
             command: vec![
                 "sh".into(),

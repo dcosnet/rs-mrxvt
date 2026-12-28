@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -18,7 +18,7 @@
 // with this program; if not, see <https://www.gnu.org/licenses/>.
 
 
-//! A no-op renderer used by tests and as a stub.
+//! A no-op renderer for tests: records draws, never touches a display.
 //!
 //! Records the events it would have processed and the frames it would have
 //! rendered. Useful for:

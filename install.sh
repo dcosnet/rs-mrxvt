@@ -11,9 +11,10 @@
 #   PREFIX=/usr ./install.sh     # same, via env var
 #   ./install.sh --sysprep       # run sysprep.sh first to install build deps
 #   ./install.sh --features lua,images,gpu  # build with these features
+#   ./install.sh --no-features   # TUI-only build (no GPU headers needed)
 #
 # Environment:
-#   PREFIX    — install prefix (default: /usr/local)
+#   PREFIX    — install prefix (default: /usr)
 #   CARGO     — cargo binary (default: cargo)
 #   NO_BUILD  — if set to 1, skip `cargo build --release` (assume it's done)
 #   FEATURES  — cargo features to build with (default: lua,images,gpu)
@@ -35,9 +36,14 @@ while [ $# -gt 0 ]; do
         --sysprep) DO_SYSPREP=1; shift ;;
         --features) FEATURES="$2"; shift 2 ;;
         --features=*) FEATURES="${1#--features=}"; shift ;;
+        --no-features) FEATURES=""; shift ;;
         -h|--help)
-            sed -n '2,22p' "$0"
+            sed -n '2,/^$/p' "$0"
             exit 0
+            ;;
+        -*)
+            echo "install.sh: unknown option $1 (see --help)" >&2
+            exit 2
             ;;
         *)
             if [ -z "$PREFIX" ]; then
@@ -50,15 +56,14 @@ done
 
 # If still no prefix, prompt.
 if [ -z "$PREFIX" ]; then
-    printf "Install prefix [default: /usr/local]: "
+    printf "Install prefix [default: /usr]: "
     read -r input
-    PREFIX="${input:-/usr/local}"
+    PREFIX="${input:-/usr}"
 fi
 
 BINDIR="$PREFIX/bin"
 DATADIR="$PREFIX/share"
 MANDIR="$DATADIR/man/man1"
-APPDIR="$DATADIR/applications"
 EXAMPLEDIR="$DATADIR/$PKG_NAME/examples"
 
 echo "=== Installing $PKG_NAME to $PREFIX ==="
@@ -102,29 +107,18 @@ else
 fi
 
 echo "[2/4] Creating directories..."
-$NEED_SUDO mkdir -p "$BINDIR" "$EXAMPLEDIR"
-[ -d "$MANDIR" ] && $NEED_SUDO mkdir -p "$MANDIR" || true
-[ -d "$APPDIR" ] && $NEED_SUDO mkdir -p "$APPDIR" || true
+$NEED_SUDO mkdir -p "$BINDIR" "$EXAMPLEDIR" "$MANDIR"
 
 echo "[3/4] Copying files..."
 $NEED_SUDO install -m 755 "target/release/$PKG_NAME" "$BINDIR/"
 $NEED_SUDO install -m 644 "examples/config.toml" "$EXAMPLEDIR/"
 
-# Install man page if it exists (built from docs via pandoc; not required).
-if [ -f "docs/$PKG_NAME.1" ]; then
-    $NEED_SUDO install -m 644 "docs/$PKG_NAME.1" "$MANDIR/"
-    echo "  installed man page → $MANDIR/$PKG_NAME.1"
-fi
-
-# Install .desktop if it exists.
-if [ -f "assets/$PKG_NAME.desktop" ]; then
-    $NEED_SUDO install -m 644 "assets/$PKG_NAME.desktop" "$APPDIR/"
-    echo "  installed .desktop → $APPDIR/$PKG_NAME.desktop"
-fi
+$NEED_SUDO install -m 644 "docs/$PKG_NAME.1" "$MANDIR/"
+echo "  installed man page → $MANDIR/$PKG_NAME.1"
 
 echo "[4/4] Done."
 echo ""
 echo "Try: $BINDIR/$PKG_NAME --help"
 echo "Or:  $BINDIR/$PKG_NAME -n 3 -j   # 3 tabs, broadcast on"
 echo ""
-echo "To uninstall: sudo rm -f $BINDIR/$PKG_NAME $MANDIR/$PKG_NAME.1 $APPDIR/$PKG_NAME.desktop && sudo rm -rf $EXAMPLEDIR"
+echo "To uninstall: sudo rm -f $BINDIR/$PKG_NAME $MANDIR/$PKG_NAME.1 && sudo rm -rf $DATADIR/$PKG_NAME"

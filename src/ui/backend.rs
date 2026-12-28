@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -118,8 +118,7 @@ impl std::fmt::Display for Backend {
 /// triggers an explicit probe. `None` if probing hasn't happened yet.
 pub static LAST_GPU_PROBE: OnceLock<GpuProbeOutcome> = OnceLock::new();
 
-/// A simplified probe outcome for the global cache.
-/// Uses `Box` to keep the type small.
+/// The probe outcome kept in [`LAST_GPU_PROBE`].
 #[derive(Debug, Clone)]
 pub struct GpuProbeOutcome {
     pub available: bool,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -246,11 +246,16 @@ impl TerminalManager {
                 Ok(())
             }
             BroadcastTarget::All => {
+                // Keep going past a failed tab (child exited, EIO): one dead
+                // shell must not cut the broadcast off for the tabs after it.
+                let mut first_err = None;
                 for tab in &mut self.tabs {
-                    tab.write_input(data)?;
+                    if let Err(e) = tab.write_input(data) {
+                        first_err = first_err.or(Some(e));
+                    }
                     tab.scroll_display(Scroll::Bottom);
                 }
-                Ok(())
+                first_err.map_or(Ok(()), Err)
             }
             BroadcastTarget::Group(tag) => {
                 let tagged: Vec<usize> = self

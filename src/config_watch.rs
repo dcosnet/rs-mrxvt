@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -86,7 +86,17 @@ impl ConfigWatcher {
             .spawn(move || {
                 let mut last_mtime = last_mtime;
                 while running_clone.load(Ordering::Relaxed) {
-                    thread::sleep(Duration::from_millis(interval_ms));
+                    // Sleep in short slices so `stop()` (and Drop, at quit)
+                    // returns promptly instead of waiting a full interval.
+                    let deadline = std::time::Instant::now() + Duration::from_millis(interval_ms);
+                    while running_clone.load(Ordering::Relaxed)
+                        && std::time::Instant::now() < deadline
+                    {
+                        thread::sleep(Duration::from_millis(interval_ms.min(50)));
+                    }
+                    if !running_clone.load(Ordering::Relaxed) {
+                        break;
+                    }
                     let current = mtime_of(&path);
                     if current != last_mtime {
                         last_mtime = current;

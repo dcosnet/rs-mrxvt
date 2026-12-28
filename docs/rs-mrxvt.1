@@ -1,0 +1,154 @@
+.TH RS-MRXVT 1 "2026-12-25" "rs-mrxvt 0.1.2" "User Commands"
+.SH NAME
+rs-mrxvt \- tabbed, broadcasting terminal emulator inspired by mrxvt
+.SH SYNOPSIS
+.B rs-mrxvt
+.RI [ options ]
+.RB [ \-e
+.IR "command " [ args ...]]
+.SH DESCRIPTION
+.B rs-mrxvt
+runs several shells in tabs and can broadcast keystrokes to all of them,
+or to a tagged group.
+The default build renders in the terminal it is started from (TUI).
+Built with the
+.B gpu
+feature it can also open its own window (wgpu or a CPU rasterizer).
+.PP
+Tabs started with the default shell run it as a login shell, so the
+session environment from
+.I /etc/profile
+reaches programs started in them.
+.SH OPTIONS
+.TP
+.BR \-e ", " \-\-exec " " \fIcommand\fR " [" \fIargs\fR ...]
+Run
+.I command
+in the first tab instead of the shell.
+Everything after
+.B \-e
+belongs to the command, so put it last.
+.TP
+.BR \-t ", " \-\-title " " \fItitle\fR
+Window title and first tab title (default: rs-mrxvt).
+.TP
+.BR \-n ", " \-\-tabs " " \fIN\fR
+Number of tabs to open at startup (default: 1).
+.TP
+.BR \-j ", " \-\-broadcast
+Start with broadcasting to all tabs switched on.
+.TP
+.BR \-g ", " \-\-tag " " \fITAG\fR
+Tag every startup tab with
+.I TAG
+for grouped broadcasting.
+.TP
+.BR \-c ", " \-\-config " " \fIpath\fR
+Configuration file (default:
+.IR $XDG_CONFIG_HOME/rs-mrxvt/config.toml ).
+.TP
+.BR \-\-config\-format " " auto | toml | lua
+Force the config parser.
+.B auto
+picks Lua for
+.I .lua
+files when built with the
+.B lua
+feature.
+.TP
+.BR \-d ", " \-\-dir " " \fIpath\fR
+Working directory for the startup tabs.
+.TP
+.BR \-b ", " \-\-backend " " auto | tui | wgpu | soft
+Renderer.
+.B auto
+tries wgpu, then soft, then tui;
+.B wgpu
+and
+.B soft
+need the
+.B gpu
+feature.
+.TP
+.B \-\-gpu\-info
+Print the GPU detection report and exit.
+.TP
+.BR \-v ", " \-\-verbose
+More logging; repeat for trace level.
+.TP
+.BR \-h ", " \-\-help
+Show help.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH KEYS
+.TP
+.BR Ctrl+Shift+T ", " Alt+N
+New tab.
+.TP
+.B Alt+Z
+New tab with the
+.B zsh
+profile.
+.TP
+.BR Ctrl+Shift+W ", " Alt+Shift+X
+Close the focused tab.
+.TP
+.BR Ctrl+Tab ", " Alt+Right " / " Ctrl+Shift+Tab ", " Alt+Left
+Next / previous tab.
+.TP
+.BR Alt+1 " ... " Alt+9 ", " Alt+0
+Jump to tab 1\-9, 10.
+.TP
+.BR Ctrl+Shift+C ", " Ctrl+Insert " / " Ctrl+Shift+V ", " Shift+Insert
+Copy the selection / paste the clipboard.
+.TP
+.BR Shift+PageUp " / " Shift+PageDown ", " Shift+Home " / " Shift+End
+Scroll the scrollback by pages, to the top, back to the bottom.
+.TP
+.B Ctrl+Shift+I
+Toggle broadcasting to all tabs.
+.TP
+.B Ctrl+Shift+P
+Command palette.
+.PP
+There is no quit key: close the last tab or choose Quit in the palette.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/rs-mrxvt/config.toml
+Configuration (TOML, or a
+.I config.lua
+with the
+.B lua
+feature).
+It is reloaded when it changes on disk.
+.TP
+.I /usr/share/rs-mrxvt/examples/config.toml
+Annotated example configuration.
+.SH ENVIRONMENT
+.TP
+.B MRXVT_CONFIG
+Configuration file path, used when
+.B \-c
+is not given.
+.TP
+.B TERM
+Set to
+.B xterm\-256color
+in each tab (with
+.BR COLORTERM=truecolor );
+a profile
+.B env
+entry overrides it.
+.SH SECURITY
+Programs inside a tab may set the clipboard with OSC 52;
+reading it that way is off unless
+.B clipboard.osc52_read
+is set.
+.SH SEE ALSO
+.BR mrxvt (1),
+.BR xterm (1)
+.PP
+https://github.com/dcosnet/rs-mrxvt
+.SH LICENSE
+GPL\-2.0\-or\-later.

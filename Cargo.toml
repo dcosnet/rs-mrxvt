@@ -1,13 +1,13 @@
 [package]
 name = "rs-mrxvt"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 rust-version = "1.75"
 authors = ["rs-mrxvt contributors"]
 license = "GPL-2.0-or-later"
 description = "A modernized, distro-agnostic mrxvt-inspired terminal emulator written in Rust"
-repository = "https://example.com/rs-mrxvt"
-homepage = "https://example.com/rs-mrxvt"
+repository = "https://github.com/dcosnet/rs-mrxvt"
+homepage = "https://github.com/dcosnet/rs-mrxvt"
 keywords = ["terminal", "mrxvt", "tabs", "broadcasting", "tui"]
 categories = ["command-line-utilities"]
 readme = "README.md"

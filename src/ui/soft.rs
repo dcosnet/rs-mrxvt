@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -228,7 +228,7 @@ impl Renderer for SoftRenderer {
             );
         }
 
-        // Render tab bar (just text labels for now).
+        // Render tab bar (text labels, active tab highlighted).
         render_tab_bar(&mut pixmap, &mut self.glyph_cache, manager, size.width, tabbar_h);
 
         // Render status bar.

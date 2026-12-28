@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // rs-mrxvt — a modernized, distro-agnostic mrxvt-inspired terminal emulator.
 //
@@ -26,7 +26,8 @@
 //!
 //! ## Threading model
 //! Each tab spawns a dedicated reader thread that performs blocking `read()`
-//! on the PTY master FD and forwards bytes through a bounded channel. The
+//! on the PTY master FD and forwards bytes through a bounded channel
+//! ([`PTY_CHANNEL_CHUNKS`] chunks). The
 //! main event loop drains the channel non-blockingly via `try_recv()` in
 //! [`TerminalTab::poll_pty`]. This avoids one stalled tab blocking the
 //! whole UI — a real-world failure mode of the original mrxvt.
@@ -46,6 +47,17 @@ use crate::config::Profile;
 use crate::mouse::{MouseMode, SelPoint, Selection};
 
 use super::pty::PtySession;
+
+/// Reader-thread chunks buffered per tab (8 KiB each). When the channel is
+/// full the reader blocks, the kernel PTY buffer fills, and the child's
+/// writes block: real backpressure instead of unbounded memory growth.
+const PTY_CHANNEL_CHUNKS: usize = 64;
+
+/// Bytes [`TerminalTab::poll_pty`] parses per call. A child that writes
+/// faster than we parse (`cat /dev/urandom`) would otherwise keep the drain
+/// loop busy forever and freeze input handling; the rest waits for the
+/// next tick.
+pub const POLL_BUDGET_BYTES: usize = 1 << 20;
 
 /// Default semantic escape chars for word (double-click) selection,
 /// mirroring alacritty's default.
@@ -152,7 +164,7 @@ impl TerminalTab {
 
         // Spawn a reader thread that does blocking reads and forwards bytes
         // through a channel. The main loop drains the channel without blocking.
-        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(PTY_CHANNEL_CHUNKS);
         let mut reader = pty.reader_clone()?;
         let reader_thread = thread::Builder::new()
             .name(format!("mrxvt-tab-{id}-reader"))
@@ -201,7 +213,9 @@ impl TerminalTab {
 
     /// Drain whatever the reader thread has buffered and feed it to the VT emulator.
     ///
-    /// Non-blocking: returns immediately with `Ok(0)` if no data is available.
+    /// Non-blocking: returns immediately with `Ok(0)` if no data is available,
+    /// and returns after about [`POLL_BUDGET_BYTES`] so a flood of output
+    /// cannot starve the event loop.
     /// Returns `Ok(0)` with `eof_seen = true` after the child process exits.
     ///
     /// VT events emitted while parsing (title changes, OSC 52 clipboard
@@ -221,6 +235,9 @@ impl TerminalTab {
                     self.parser.advance(&mut self.term, &bytes);
                     self.drain_event_channel();
                     total += bytes.len();
+                    if total >= POLL_BUDGET_BYTES {
+                        return Ok(total);
+                    }
                 }
                 Err(TryRecvError::Empty) => return Ok(total),
                 Err(TryRecvError::Disconnected) => {
@@ -360,11 +377,18 @@ impl TerminalTab {
     /// `row` is the visible-area row (0 = top visible row); the returned
     /// `line` is in grid coordinates (`0` = top visible line at display
     /// offset 0, negative = scrollback history).
+    ///
+    /// Coordinates outside the grid are clamped to its last row/column: a
+    /// mouse event can carry the size of a window that grew after the grid
+    /// was last resized, and indexing the grid past its end panics.
     pub fn grid_point(&self, row: u32, col: u32) -> SelPoint {
-        let offset = self.term.grid().display_offset() as i32;
+        let grid = self.term.grid();
+        let offset = grid.display_offset() as i32;
+        let max_row = grid.screen_lines().saturating_sub(1) as u32;
+        let max_col = grid.columns().saturating_sub(1);
         SelPoint {
-            line: -offset + row as i32,
-            col: col as usize,
+            line: -offset + row.min(max_row) as i32,
+            col: (col as usize).min(max_col),
         }
     }
 
@@ -474,6 +498,30 @@ mod tests {
             login_shell: false,
         };
         TerminalTab::new("test".into(), &p, "/bin/sh", 40, 10, 1_000).unwrap()
+    }
+
+    #[test]
+    fn flooding_child_is_bounded_per_poll() {
+        // 4 MB written at once. The reader channel holds at most
+        // PTY_CHANNEL_CHUNKS chunks, so after letting the child run
+        // unpolled, one poll parses at most the budget plus one chunk.
+        let mut tab = make_test_tab("head -c 4000000 /dev/zero | tr '\\0' x; sleep 5");
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        let n = tab.poll_pty().unwrap();
+        assert!(n > 0, "the flood should have produced output");
+        assert!(
+            n <= POLL_BUDGET_BYTES + 8192,
+            "one poll parsed {n} bytes; channel or budget is not bounding it"
+        );
+    }
+
+    #[test]
+    fn grid_point_clamps_to_the_grid() {
+        let tab = make_test_tab("sleep 2");
+        let p = tab.grid_point(500, 500);
+        assert_eq!(p, SelPoint { line: 9, col: 39 });
+        // Indexing with the clamped point must not panic.
+        let _ = tab.expand_word(p);
     }
 
     #[test]

@@ -1,0 +1,42 @@
+# Changelog — rs-mrxvt
+
+## 0.1.2 — 2026-12-25
+
+### Fixed
+
+- `terminal.shell` was ignored for login-shell tabs, which is the default:
+  portable-pty picked `$SHELL` itself. The configured shell now runs as
+  the login shell; a profile `env.SHELL` still overrides it.
+- PTY output flood: the per-tab reader channel was unbounded (memory grew
+  without limit under `cat /dev/urandom`) and one poll could keep
+  draining forever, freezing input. The channel holds 64 chunks
+  (backpressure to the child) and a poll parses at most 1 MiB.
+- Mouse coordinates past the grid (a window that grew between the grid
+  resize and the mouse event) could index the grid out of bounds and
+  panic during selection; `grid_point` clamps to the grid.
+- Broadcast to all tabs stopped at the first tab whose write failed; the
+  remaining tabs now still get the input and the first error is reported.
+- Quitting waited up to a full config-poll interval for the config watcher
+  thread; it now stops within 50 ms.
+- `install.sh`: `--no-features` (documented in the README) did not exist
+  and was taken as the install prefix; unknown options now fail. The man
+  page directory was only created when it already existed.
+- `make dist` ran `cargo clean` first and archived `.` with no top folder;
+  it now keeps `target/` and unpacks into `rs-mrxvt/`.
+
+### Changed
+
+- Default install prefix is `/usr` (Makefile and install.sh): the binary
+  goes to `/usr/bin`.
+- New man page `docs/rs-mrxvt.1`, installed by both install paths; the
+  `.desktop` install branch for a file that never existed is gone.
+- License identifiers: SPDX headers said `GPL-2.0-only` while the header
+  text, Cargo.toml and LICENSE say version 2 or later; all are
+  `GPL-2.0-or-later` now. CONTRIBUTING.md and the blog post said MIT.
+- Cargo.toml repository/homepage and the blog post links point at
+  https://github.com/dcosnet/rs-mrxvt instead of example.com.
+- Three new tests (login shell, flood bound, grid clamp); 259 tests.
+
+## 0.1.1 and earlier
+
+See the git history (`git log`).

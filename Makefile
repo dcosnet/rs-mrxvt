@@ -7,19 +7,18 @@
 #   stress        — 50-instance Python broadcast harness
 #   fmt / clippy  — code quality
 #   clean         — cargo clean
-#   install       — install binary + assets to $PREFIX (default /usr/local)
+#   install       — install binary, man page, example config to $PREFIX (default /usr)
 #   uninstall     — reverse of install
-#   dist          — build source tarball: rs-mrxvt-<ver>.tar.xz
+#   dist          — build source tarball dist/rs-mrxvt-<ver>.tar.xz (top folder rs-mrxvt/)
 #   deb           — build .deb via cargo-deb (only if cargo-deb installed)
 #   rpm           — build .rpm via cargo-rpm (only if cargo-rpm installed)
 #   run           — cargo run --release
 #   help          — this list
 
-PREFIX     ?= /usr/local
+PREFIX     ?= /usr
 BINDIR     ?= $(PREFIX)/bin
 DATADIR    ?= $(PREFIX)/share
 MANDIR     ?= $(DATADIR)/man/man1
-APPDIR     ?= $(DATADIR)/applications
 
 CARGO      ?= cargo
 VERSION    := $(shell grep '^version' Cargo.toml | head -1 | cut -d '"' -f 2)
@@ -88,25 +87,16 @@ clean:
 install: build
 	install -d $(DESTDIR)$(BINDIR)
 	install -d $(DESTDIR)$(MANDIR)
-	install -d $(DESTDIR)$(APPDIR)
 	install -d $(DESTDIR)$(DATADIR)/$(PKG_NAME)/examples
 	install -m 755 target/release/$(PKG_NAME) $(DESTDIR)$(BINDIR)/
 	install -m 644 examples/config.toml $(DESTDIR)$(DATADIR)/$(PKG_NAME)/examples/
-	# Install man page if it exists (built from docs/ via pandoc; not required).
-	if [ -f docs/$(PKG_NAME).1 ]; then \
-	        install -m 644 docs/$(PKG_NAME).1 $(DESTDIR)$(MANDIR)/; \
-	fi
-	# Install .desktop if it exists.
-	if [ -f assets/$(PKG_NAME).desktop ]; then \
-	        install -m 644 assets/$(PKG_NAME).desktop $(DESTDIR)$(APPDIR)/; \
-	fi
+	install -m 644 docs/$(PKG_NAME).1 $(DESTDIR)$(MANDIR)/
 	@echo ""
 	@echo "Installed to $(PREFIX). Try: $(BINDIR)/$(PKG_NAME)"
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(PKG_NAME)
 	rm -f $(DESTDIR)$(MANDIR)/$(PKG_NAME).1
-	rm -f $(DESTDIR)$(APPDIR)/$(PKG_NAME).desktop
 	rm -rf $(DESTDIR)$(DATADIR)/$(PKG_NAME)
 	@echo "Removed from $(PREFIX)."
 
@@ -114,14 +104,15 @@ uninstall:
 # A versioned tarball suitable for downstream packagers (Debian, Arch, Fedora,
 # SourceMage, …) to consume via their own packaging scripts.
 
-dist: clean
+# Leaves target/ alone; the archive unpacks into a plain rs-mrxvt/ folder.
+dist:
 	@echo "Building source tarball for v$(VERSION)..."
 	@mkdir -p dist
 	@tar -cJf dist/$(PKG_NAME)-$(VERSION).tar.xz \
 	        --exclude-vcs \
-	        --exclude=target \
-	        --exclude=dist \
-	        --exclude=.git \
+	        --exclude=./target \
+	        --exclude=./dist \
+	        --transform='s,^\.,$(PKG_NAME),' \
 	        .
 	@echo "Created: dist/$(PKG_NAME)-$(VERSION).tar.xz"
 	@ls -lh dist/$(PKG_NAME)-$(VERSION).tar.xz
