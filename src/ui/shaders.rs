@@ -35,7 +35,7 @@
 //!
 //! For each instance:
 //! - `position`: vec2<f32> — cell top-left in pixels
-//! - `size`: vec2<f32> — cell size in pixels (CELL_WIDTH × CELL_HEIGHT)
+//! - `size`: vec2<f32> — cell size in pixels (two cells wide for wide characters)
 //! - `uv_offset`: vec2<f32> — top-left of glyph rect in atlas (0..1 UV)
 //! - `uv_size`: vec2<f32> — size of glyph rect in atlas (0..1 UV)
 //! - `bg_color`: vec4<f32> — background color (sRGB)
@@ -47,6 +47,8 @@ struct Uniforms {
     resolution: vec2<f32>,
     time: f32,
     linear: f32,
+    underline: vec2<f32>,
+    strikeout: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -158,7 +160,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Underline just below the baseline, strikethrough across small letters.
     let row = floor(in.cell_pixel.y);
-    if ((in.flags & 2u) != 0u && row == 14.0) || ((in.flags & 4u) != 0u && row == 9.0) {
+    if ((in.flags & 2u) != 0u && row >= uniforms.underline.x && row < uniforms.underline.y)
+        || ((in.flags & 4u) != 0u && row >= uniforms.strikeout.x && row < uniforms.strikeout.y) {
         color = in.fg_color;
     }
 

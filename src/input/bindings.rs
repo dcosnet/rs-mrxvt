@@ -227,6 +227,18 @@ impl KeyBindingTable {
         t.bind("Ctrl+Shift+I", Command::ToggleBroadcastAll);
         t.bind("Ctrl+Shift+P", Command::OpenPalette);
         t.bind("Ctrl+Tab", Command::NextTab);
+        // Font size. "+" is on its own key, on "=" with or without Shift, or
+        // on the number pad.
+        for (key, shift, command) in [
+            ('+', false, Command::FontLarger),
+            ('+', true, Command::FontLarger),
+            ('=', false, Command::FontLarger),
+            ('-', false, Command::FontSmaller),
+            ('0', false, Command::FontReset),
+        ] {
+            let mods = Modifiers { ctrl: true, alt: false, shift };
+            t.map.insert(KeyChord { mods, key: KeyName::Char(key) }, command);
+        }
         t.bind("Ctrl+Shift+Tab", Command::PrevTab);
 
         // Alt+1..9 → GotoTab(0..8). Alt+0 → GotoTab(9).

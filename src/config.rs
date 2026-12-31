@@ -225,6 +225,13 @@ pub struct UiConfig {
     /// for art) or "dots".
     #[serde(default = "default_braille")]
     pub braille: String,
+    /// Font for the window: a family name such as "Hack", or the path of a
+    /// font file. Empty: DejaVu Sans Mono.
+    #[serde(default)]
+    pub font: String,
+    /// Font size in pixels, multiplied by the scale of the screen.
+    #[serde(default = "default_font_size")]
+    pub font_size: f32,
 }
 
 impl Default for UiConfig {
@@ -236,6 +243,8 @@ impl Default for UiConfig {
             tabbar_height: default_tabbar_height(),
             theme: default_theme(),
             braille: default_braille(),
+            font: String::new(),
+            font_size: default_font_size(),
         }
     }
 }
@@ -244,6 +253,7 @@ fn default_focus() -> String { "click".into() }
 fn default_true() -> bool { true }
 pub(crate) fn default_tabbar_height() -> u16 { 1 }
 fn default_theme() -> String { "mrxvt".into() }
+pub(crate) fn default_font_size() -> f32 { 14.0 }
 pub(crate) fn default_braille() -> String { "blocks".into() }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

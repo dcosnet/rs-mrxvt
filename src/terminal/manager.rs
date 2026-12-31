@@ -456,6 +456,8 @@ impl TerminalManager {
             Command::CopySelection | Command::PasteClipboard | Command::PastePrimary => {
                 Action::Continue
             }
+            // The App keeps the font size.
+            Command::FontLarger | Command::FontSmaller | Command::FontReset => Action::Continue,
             Command::OpenPalette => Action::Continue,
             Command::Quit => Action::Quit,
         }

@@ -1,5 +1,26 @@
 # Changelog — rs-mrxvt
 
+## 0.1.6 — 2026-12-31
+
+### Added
+
+- `ui.font`: a family name or font file for the window, and `ui.font_size`.
+  `Ctrl` with `+`, `-` and `0` changes the size while running. The size
+  follows the scale of the screen; it was 14 pixels everywhere.
+- Fonts are read from the installed files, not through the X server or
+  fontconfig. Without DejaVu another fixed-width font is used; the window
+  did not open.
+- Characters the font lacks (Chinese, Japanese, Korean, Hebrew, symbols, some
+  emoji) come from the other installed fonts in place of an empty box, and
+  wide ones take their two cells.
+- Bold and italic use the family's own files; they were made from the plain
+  one, which is still done for fonts without them.
+
+### Fixed
+
+- Very many different characters could fill the wgpu renderer's glyph
+  texture, and further ones stayed invisible.
+
 ## 0.1.5 — 2026-12-31
 
 ### Fixed

@@ -177,10 +177,12 @@ selection highlight, tab bar, status bar) and accept mouse input
 (selection, SGR reporting to the child, wheel scrollback). Remaining
 backend gaps, in rough priority order: the command palette overlay is
 only drawn by the TUI backend, and inline images and hyperlink underlines
-aren't composited by any backend yet. Bold and italic are made from the
-regular font file (`GlyphCache::rasterize`); block, line and braille characters are
-drawn by `ui/boxdraw.rs`, not the font. Characters missing in DejaVu Sans
-Mono, such as Chinese, show as an empty box.
+aren't composited by any backend yet. Fonts are found by reading the
+installed files (`ui/fonts.rs`), not through fontconfig or the X server;
+`GlyphCache` takes bold and italic from the family's own files, missing
+characters from other fonts, and works out the cell size. Block, line and
+braille characters are drawn by `ui/boxdraw.rs`, not the font. There is no
+text shaping: scripts such as Arabic and Hindi show unjoined letters.
 
 ## 7. Backend selection — `BackendRegistry`
 

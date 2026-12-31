@@ -216,6 +216,7 @@ typing snaps it back to the bottom.
 |-------------------------------------|---------------------------------------|
 | `Ctrl+Shift+I`                      | Toggle broadcast to ALL tabs (red status bar when on) |
 | `Ctrl+Shift+P`                      | Open the command palette              |
+| `Ctrl` with `+` / `-` / `0`         | Larger / smaller / configured font size |
 
 Any key not listed above is passed straight through to the shell (or to
 every shell when broadcasting). There is no default quit chord — close
@@ -323,6 +324,24 @@ return {
   terminal = { cols = 120, rows = 40 },
 }
 ```
+
+## 🔤 Fonts
+
+```toml
+[ui]
+font = "Hack"      # a family name or the path of a font file;
+                   # empty or left out: DejaVu Sans Mono
+font_size = 16     # pixels, multiplied by the scale of the screen
+```
+
+Changes apply at once. `Ctrl` with `+`, `-` and `0` changes the size for the
+running window.
+
+Fonts are read straight from the installed files, without the X server's font
+list or fontconfig: `/usr/share/fonts`, `/usr/local/share/fonts`,
+`~/.local/share/fonts`, `~/.fonts` and `fonts` in `$XDG_DATA_DIRS`; TrueType
+and OpenType, collections included. Bold and italic use the family's own
+files. Characters the font lacks come from the other installed fonts.
 
 ## ⠿ Braille
 

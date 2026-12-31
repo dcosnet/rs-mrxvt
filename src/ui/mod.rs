@@ -50,6 +50,8 @@ pub mod boxdraw;
 #[cfg(feature = "gpu")]
 pub mod glyph;
 #[cfg(feature = "gpu")]
+pub mod fonts;
+#[cfg(feature = "gpu")]
 pub mod gpu_detect;
 #[cfg(feature = "gpu")]
 pub mod shaders;

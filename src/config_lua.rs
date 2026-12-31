@@ -149,6 +149,14 @@ pub fn parse_lua_config(source: &str) -> Result<Config> {
             tabbar_height: opt_int(&t, "tabbar_height").unwrap_or_else(crate::config::default_tabbar_height),
             theme: opt_string(&t, "theme").unwrap_or_else(default_theme),
             braille: opt_string(&t, "braille").unwrap_or_else(crate::config::default_braille),
+            font: opt_string(&t, "font").unwrap_or_default(),
+            font_size: opt_value(&t, "font_size")
+                .and_then(|v| match v {
+                    Value::Integer(n) => Some(n as f32),
+                    Value::Number(n) => Some(n as f32),
+                    _ => None,
+                })
+                .unwrap_or_else(crate::config::default_font_size),
         };
     }
 
@@ -409,6 +417,8 @@ mod tests {
                 tabbar_height = 2,
                 focus = "follow",
                 braille = "dots",
+                font = "Hack",
+                font_size = 18,
               }
             }
         "#;
@@ -418,6 +428,8 @@ mod tests {
         assert_eq!(cfg.ui.tabbar_height, 2);
         assert_eq!(cfg.ui.focus, "follow");
         assert_eq!(cfg.ui.braille, "dots");
+        assert_eq!((cfg.ui.font.as_str(), cfg.ui.font_size), ("Hack", 18.0));
+        assert_eq!(parse_lua_config("return { ui = { font_size = 13.5 } }").unwrap().ui.font_size, 13.5);
     }
 
     #[test]
@@ -450,5 +462,6 @@ mod tests {
         assert_eq!(lua_cfg.default_profile, toml_cfg.default_profile);
         assert_eq!(parse_lua_config("return { ui = {} }").unwrap().ui.braille, toml_cfg.ui.braille);
         assert_eq!(toml_cfg.ui.braille, "blocks");
+        assert_eq!((toml_cfg.ui.font_size, lua_cfg.ui.font_size), (14.0, 14.0));
     }
 }

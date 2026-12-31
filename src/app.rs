@@ -55,6 +55,9 @@ use crate::ui::palette::PaletteState;
 /// How long a status-bar notice stays visible.
 pub const NOTICE_TTL: Duration = Duration::from_millis(2500);
 
+/// Font sizes that can be used, in pixels before scaling.
+pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 6.0..=72.0;
+
 /// A transient status-bar message (e.g. "Copied 42 chars").
 #[derive(Debug, Clone)]
 pub struct Notice {
@@ -84,9 +87,18 @@ pub struct App {
     watched_alt_screen: Option<bool>,
     /// Config hot-reload watcher, when one was started. Polled every tick.
     config_watcher: Option<ConfigWatcher>,
+    /// Pixels added to `ui.font_size` with Ctrl and + or -.
+    pub font_zoom: f32,
 }
 
 impl App {
+    /// The font size to draw with, for a screen scaled by `scale`.
+    pub fn font_pixels(&self, scale: f64) -> f32 {
+        let size = self.config.ui.font_size + self.font_zoom;
+        let size = if size.is_finite() { size } else { 14.0 };
+        size.clamp(*FONT_SIZES.start(), *FONT_SIZES.end()) * scale.clamp(0.5, 4.0) as f32
+    }
+
     pub fn new(cli: Cli, config: Config) -> anyhow::Result<Self> {
         let clipboard: Box<dyn ClipboardBackend> =
             Box::new(SystemClipboard::from_config(&config.clipboard));
@@ -156,6 +168,7 @@ impl App {
             last_grid_size: None,
             watched_alt_screen: None,
             config_watcher: None,
+            font_zoom: 0.0,
         })
     }
 
@@ -242,6 +255,18 @@ impl App {
                     self.notify("Command palette is disabled (ui.disable_palette)");
                 } else {
                     self.palette.toggle();
+                }
+                InputAction::Handled
+            }
+            Command::FontLarger | Command::FontSmaller | Command::FontReset => {
+                let step = match cmd {
+                    Command::FontLarger => 1.0,
+                    Command::FontSmaller => -1.0,
+                    _ => -self.font_zoom,
+                };
+                let zoom = self.font_zoom + step;
+                if FONT_SIZES.contains(&(self.config.ui.font_size + zoom)) || step == -self.font_zoom {
+                    self.font_zoom = zoom;
                 }
                 InputAction::Handled
             }
@@ -880,6 +905,30 @@ mod tests {
         assert!(app.palette.is_open());
         app.run_command(&Command::OpenPalette, 40, 10);
         assert!(!app.palette.is_open());
+    }
+
+    #[test]
+    fn font_size_keys() {
+        let mut app = mock_app();
+        let press = |app: &mut App, c: char, shift: bool| {
+            let mods = AppModifiers { ctrl: true, shift, ..Default::default() };
+            app.handle_event(AppEvent::Key(AppKeyEvent { mods, key: AppKey::Char(c), released: false }), 40, 10)
+        };
+        press(&mut app, '=', false);
+        press(&mut app, '+', true);
+        press(&mut app, '+', false);
+        assert_eq!(app.font_pixels(1.0), 17.0);
+        assert_eq!(app.font_pixels(2.0), 34.0);
+        press(&mut app, '-', false);
+        assert_eq!(app.font_pixels(1.0), 16.0);
+        press(&mut app, '0', false);
+        assert_eq!(app.font_pixels(1.0), 14.0);
+        for _ in 0..100 { press(&mut app, '-', false); }
+        assert_eq!(app.font_pixels(1.0), 6.0);
+        press(&mut app, '+', false);
+        assert_eq!(app.font_pixels(1.0), 7.0, "no dead key presses at the limit");
+        app.config.ui.font_size = f32::NAN;
+        assert!(app.font_pixels(1.0).is_finite());
     }
 
     #[test]

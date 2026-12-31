@@ -37,6 +37,8 @@ theme = "mrxvt"             # built-ins: mrxvt | tokyo-night | gruvbox |
 focus = "click"             # reserved (not honored by renderers yet)
 braille = "blocks"          # braille characters in the window: "blocks" that
                             # touch (art, graphs) or "dots"
+font = ""                   # family name or font file; "" = DejaVu Sans Mono
+font_size = 14              # pixels, times the scale of the screen
 
 # ──────────────────────────────────────────────────────────────────────────
 # Custom themes: full palette (16 ANSI colors + bg/fg/cursor, #RRGGBB),

@@ -60,8 +60,7 @@ use crate::ui::glyph::GlyphCache;
 use crate::ui::Renderer;
 
 /// Cell dimensions in pixels.
-use super::glyph::{BASELINE, CELL_HEIGHT, CELL_WIDTH};
-const FONT_PIXEL_SIZE: f32 = 14.0;
+use super::glyph::{Metrics, DEFAULT_FONT_SIZE};
 
 /// CPU-rasterized renderer.
 pub struct SoftRenderer {
@@ -112,7 +111,7 @@ impl SoftRenderer {
             )
             .map_err(|e| anyhow::anyhow!("resizing softbuffer surface: {e}"))?;
 
-        let glyph_cache = GlyphCache::new(FONT_PIXEL_SIZE)?;
+        let glyph_cache = GlyphCache::new(DEFAULT_FONT_SIZE)?;
 
         Ok(Self {
             window,
@@ -151,12 +150,13 @@ impl Renderer for SoftRenderer {
         let mut tracker = self.mod_tracker;
         let mut mouse = self.mouse_tracker;
         let (cols, rows) = self.size();
+        let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
         let timeout = Some(std::time::Duration::from_millis(timeout_ms));
 
         let status = self.event_loop.pump_events(timeout, |event, elwt| {
             if let Some(app_ev) = crate::ui::event::winit_translate::translate_event(
                 &event, &mut tracker, &mut mouse, elwt,
-                CELL_WIDTH, CELL_HEIGHT, cols, rows,
+                cell_width, cell_height, cols, rows,
             ) {
                 collected.push(app_ev);
             }
@@ -191,6 +191,7 @@ impl Renderer for SoftRenderer {
         }
 
         self.glyph_cache.set_braille(&app.config.ui.braille);
+        self.glyph_cache.set_font(&app.config.ui.font, app.font_pixels(self.window.scale_factor()));
         // Resolve the configured theme once per frame (hot-reload picks it
         // up on the next frame automatically).
         let theme = crate::theme::resolve(&app.config.ui.theme, &app.config.custom_themes)
@@ -208,8 +209,8 @@ impl Renderer for SoftRenderer {
         let active_idx = manager.active;
 
         // Compute layout in pixels.
-        let tabbar_h: u32 = CELL_HEIGHT;
-        let statusbar_h: u32 = CELL_HEIGHT;
+        let tabbar_h: u32 = self.glyph_cache.metrics().cell_height;
+        let statusbar_h: u32 = tabbar_h;
         let term_y: u32 = tabbar_h;
         let term_h: u32 = size.height.saturating_sub(tabbar_h + statusbar_h);
 
@@ -264,8 +265,9 @@ impl Renderer for SoftRenderer {
 
     fn size(&self) -> (u16, u16) {
         let size = self.window.inner_size();
-        let cols = (size.width / CELL_WIDTH).max(2) as u16;
-        let rows = (size.height / CELL_HEIGHT).saturating_sub(2).max(1) as u16;
+        let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
+        let cols = (size.width / cell_width).max(2) as u16;
+        let rows = (size.height / cell_height).saturating_sub(2).max(1) as u16;
         (cols, rows)
     }
 }
@@ -302,11 +304,12 @@ fn render_terminal_grid(
 ) {
     use alacritty_terminal::term::TermMode;
 
+    let Metrics { cell_width, cell_height, underline, strikeout, .. } = cache.metrics();
     let grid = tab.term.grid();
     // Clamp to the grid: the frame can arrive before the grid has caught up
     // with a window resize (see render_terminal_grid in tui.rs).
-    let cols = ((width / CELL_WIDTH) as usize).min(grid.columns());
-    let rows = (height / CELL_HEIGHT) as usize;
+    let cols = ((width / cell_width) as usize).min(grid.columns());
+    let rows = (height / cell_height) as usize;
     let screen_lines = grid.screen_lines();
     let display_offset = grid.display_offset();
     let start_line = -(display_offset as i32);
@@ -334,8 +337,8 @@ fn render_terminal_grid(
             let point = Point { line, column: Column(col_idx) };
             let cell: &Cell = &grid[point];
 
-            let cell_x = x + (col_idx as u32) * CELL_WIDTH;
-            let cell_y = y + (row_idx as u32) * CELL_HEIGHT;
+            let cell_x = x + (col_idx as u32) * cell_width;
+            let cell_y = y + (row_idx as u32) * cell_height;
 
             // The INVERSE flag means the renderer swaps fg/bg; the DIM flag
             // scales the foreground down. Selection replaces the background
@@ -362,11 +365,17 @@ fn render_terminal_grid(
                 std::mem::swap(&mut fg, &mut bg);
             }
 
-            // Fill cell background.
-            fill_rect(pixmap, cell_x, cell_y, CELL_WIDTH, CELL_HEIGHT, bg);
+            // Fill cell background. A wide character takes two cells; the
+            // second one is only a placeholder.
+            use alacritty_terminal::term::cell::Flags;
+            if cell.flags.contains(Flags::WIDE_CHAR_SPACER) && col_idx > 0 {
+                continue;
+            }
+            let wide = cell.flags.contains(Flags::WIDE_CHAR) && col_idx + 1 < cols;
+            let cell_w = if wide { 2 * cell_width } else { cell_width };
+            fill_rect(pixmap, cell_x, cell_y, cell_w, cell_height, bg);
 
             // Render the glyph.
-            use alacritty_terminal::term::cell::Flags;
             if cell.flags.contains(Flags::HIDDEN) {
                 continue;
             }
@@ -383,10 +392,10 @@ fn render_terminal_grid(
                 );
             }
             if cell.flags.intersects(Flags::ALL_UNDERLINES) {
-                fill_rect(pixmap, cell_x, cell_y + BASELINE as u32 + 1, CELL_WIDTH, 1, fg);
+                fill_rect(pixmap, cell_x, cell_y + underline.0, cell_w, underline.1 - underline.0, fg);
             }
             if cell.flags.contains(Flags::STRIKEOUT) {
-                fill_rect(pixmap, cell_x, cell_y + BASELINE as u32 - 4, CELL_WIDTH, 1, fg);
+                fill_rect(pixmap, cell_x, cell_y + strikeout.0, cell_w, strikeout.1 - strikeout.0, fg);
             }
         }
     }
@@ -399,6 +408,7 @@ fn render_tab_bar(
     width: u32,
     height: u32,
 ) {
+    let cell_width = cache.metrics().cell_width;
     // Fill background.
     fill_rect(pixmap, 0, 0, width, height, (30, 30, 30, 255));
 
@@ -419,7 +429,7 @@ fn render_tab_bar(
         // Draw the label.
         for c in label.chars() {
             draw_glyph(pixmap, cache, c, x, 0, fg, active, false);
-            x += CELL_WIDTH;
+            x += cell_width;
             if x >= width {
                 return;
             }
@@ -443,6 +453,7 @@ fn render_status_bar(
     height: u32,
     window_height: u32,
 ) {
+    let cell_width = cache.metrics().cell_width;
     let y = window_height.saturating_sub(height);
     let (text, color) = match broadcast {
         BroadcastTarget::Active => (
@@ -462,7 +473,7 @@ fn render_status_bar(
     let mut x: u32 = 4;
     for c in text.chars() {
         draw_glyph(pixmap, cache, c, x, y, color, false, false);
-        x += CELL_WIDTH;
+        x += cell_width;
         if x >= width {
             break;
         }
@@ -484,6 +495,7 @@ fn draw_glyph(
     bold: bool,
     italic: bool,
 ) {
+    let baseline = cache.metrics().baseline;
     let g = cache.get(c, bold, italic);
     let (r, gr, b, _a) = color;
 
@@ -492,7 +504,7 @@ fn draw_glyph(
     // bitmap in the cell ignores the font's bearings and makes tall glyphs
     // (|, brackets) sit visibly higher than short ones.
     let start_x = cell_x + g.bearing_x.max(0.0) as u32;
-    let start_y = cell_y + (BASELINE + g.bearing_y).max(0.0) as u32;
+    let start_y = cell_y + (baseline + g.bearing_y).max(0.0) as u32;
 
     // Composite the glyph onto the pixmap (alpha-blend over background).
     let pm_w = pixmap.width();

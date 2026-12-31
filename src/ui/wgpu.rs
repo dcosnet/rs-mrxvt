@@ -60,17 +60,12 @@ use crate::ui::glyph::GlyphCache;
 use crate::ui::shaders::SHADER_SOURCE;
 use crate::ui::Renderer;
 
-use super::glyph::{BASELINE, CELL_HEIGHT, CELL_WIDTH};
-const FONT_PIXEL_SIZE: f32 = 14.0;
-const ATLAS_SIZE: u32 = 1024;
+use super::glyph::{Metrics, DEFAULT_FONT_SIZE};
+const ATLAS_SIZE: u32 = 2048;
 /// Padding between glyphs in the atlas (pixels). Prevents linear-filter
 /// sampling from bleeding into neighbouring glyphs at the edges.
 const ATLAS_PADDING: u32 = 1;
 
-/// Height of the tab bar in pixels (one cell row).
-const TAB_BAR_HEIGHT: u32 = CELL_HEIGHT;
-/// Height of the status bar in pixels (one cell row).
-const STATUS_BAR_HEIGHT: u32 = CELL_HEIGHT;
 
 // ─── Modern color palette (sRGB, 0..1) ─────────────────────────────
 //
@@ -143,6 +138,9 @@ struct Uniforms {
     time: f32,
     /// 1.0 when the surface expects linear colors.
     linear: f32,
+    /// Pixel rows of the lines in a cell: first, and one past the last.
+    underline: [f32; 2],
+    strikeout: [f32; 2],
 }
 
 pub struct WgpuRenderer {
@@ -169,6 +167,8 @@ pub struct WgpuRenderer {
     /// Tracks how many glyphs are currently in the atlas. If this changes
     /// between frames, we re-upload the texture.
     cached_glyph_count: usize,
+    /// Whether the last packing had to leave glyphs out.
+    atlas_full: bool,
     /// Maps each cached glyph (char, bold, italic) to its pixel rect in the
     /// atlas. Built lazily by `rebuild_atlas` when new glyphs appear.
     /// Keyed the same way as `GlyphCache`'s internal map.
@@ -434,7 +434,7 @@ impl WgpuRenderer {
             cache: None,
         });
 
-        let glyph_cache = GlyphCache::new(FONT_PIXEL_SIZE)?;
+        let glyph_cache = GlyphCache::new(DEFAULT_FONT_SIZE)?;
 
         Ok(Self {
             window,
@@ -451,6 +451,7 @@ impl WgpuRenderer {
             glyph_cache,
             glyph_atlas_texture,
             cached_glyph_count: 0,
+            atlas_full: false,
             atlas_map: std::collections::HashMap::new(),
             pending_events: Vec::new(),
             start_time: std::time::Instant::now(),
@@ -463,10 +464,11 @@ impl WgpuRenderer {
     /// when the glyph isn't in the atlas yet (it will appear next frame).
     fn glyph_rects(&mut self, ch: char, bold: bool, italic: bool) -> ([f32; 2], [f32; 2], [f32; 2], [f32; 2]) {
         let g = self.glyph_cache.get(ch, bold, italic);
+        let (bearing_x, bearing_y) = (g.bearing_x, g.bearing_y);
         match self.atlas_map.get(&(ch, bold, italic)) {
             Some(rect) if rect.w > 0 && rect.h > 0 => {
-                let gx = g.bearing_x.max(0.0);
-                let gy = (BASELINE + g.bearing_y).max(0.0);
+                let gx = bearing_x.max(0.0);
+                let gy = (self.glyph_cache.metrics().baseline + bearing_y).max(0.0);
                 (
                     [
                         rect.x as f32 / ATLAS_SIZE as f32,
@@ -500,8 +502,9 @@ impl WgpuRenderer {
         let active_idx = manager.active;
         let theme = Self::current_theme(app);
 
-        let cols = (self.config.width / CELL_WIDTH) as usize;
-        let total_rows = (self.config.height / CELL_HEIGHT) as usize;
+        let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
+        let cols = (self.config.width / cell_width) as usize;
+        let total_rows = (self.config.height / cell_height) as usize;
         // Terminal area = total minus tab bar (top) and status bar (bottom).
         let term_rows = total_rows.saturating_sub(2);
 
@@ -583,6 +586,14 @@ impl WgpuRenderer {
                     let hidden = cell.flags.contains(CellFlags::HIDDEN);
                     let has_glyph = cell.c != ' ' && cell.c != '\0' && !hidden;
 
+                    // A wide character takes two cells; the second one is
+                    // only a placeholder.
+                    if cell.flags.contains(CellFlags::WIDE_CHAR_SPACER) && col_idx > 0 {
+                        continue;
+                    }
+                    let wide = cell.flags.contains(CellFlags::WIDE_CHAR) && col_idx + 1 < cols.min(grid_cols);
+                    let quad_width = if wide { 2 * cell_width } else { cell_width };
+
                     let mut flags = u32::from(has_glyph);
                     if !hidden && cell.flags.intersects(CellFlags::ALL_UNDERLINES) {
                         flags |= 2;
@@ -597,12 +608,11 @@ impl WgpuRenderer {
                         ([0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0])
                     };
 
-                    // Offset by TAB_BAR_HEIGHT so the grid starts below the
-                    // tab bar.
-                    let y = (row_idx as u32 * CELL_HEIGHT + TAB_BAR_HEIGHT) as f32;
+                    // The grid starts below the tab bar.
+                    let y = ((row_idx as u32 + 1) * cell_height) as f32;
                     instances.push(CellInstance {
-                        position: [(col_idx as u32 * CELL_WIDTH) as f32, y],
-                        size: [CELL_WIDTH as f32, CELL_HEIGHT as f32],
+                        position: [(col_idx as u32 * cell_width) as f32, y],
+                        size: [quad_width as f32, cell_height as f32],
                         glyph_offset,
                         glyph_size,
                         uv_offset,
@@ -628,13 +638,14 @@ impl WgpuRenderer {
         let manager = &app.manager;
         let active_idx = manager.active;
         let total_cols = cols;
+        let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
 
         // Start with the tab bar background — fill the entire row.
         let mut instances: Vec<CellInstance> = Vec::with_capacity(total_cols);
         for col_idx in 0..total_cols {
             instances.push(CellInstance {
-                position: [(col_idx as u32 * CELL_WIDTH) as f32, 0.0],
-                size: [CELL_WIDTH as f32, CELL_HEIGHT as f32],
+                position: [(col_idx as u32 * cell_width) as f32, 0.0],
+                size: [cell_width as f32, cell_height as f32],
                 glyph_offset: [0.0, 0.0],
                 glyph_size: [0.0, 0.0],
                 uv_offset: [0.0, 0.0],
@@ -674,8 +685,8 @@ impl WgpuRenderer {
 
                 // Overwrite the background instance at this column.
                 instances[col] = CellInstance {
-                    position: [(col as u32 * CELL_WIDTH) as f32, 0.0],
-                    size: [CELL_WIDTH as f32, CELL_HEIGHT as f32],
+                    position: [(col as u32 * cell_width) as f32, 0.0],
+                    size: [cell_width as f32, cell_height as f32],
                     glyph_offset,
                     glyph_size,
                     uv_offset,
@@ -690,8 +701,8 @@ impl WgpuRenderer {
             // Separator between tabs (a thin dim column).
             if col < total_cols && i < manager.tabs.len() - 1 {
                 instances[col] = CellInstance {
-                    position: [(col as u32 * CELL_WIDTH) as f32, 0.0],
-                    size: [CELL_WIDTH as f32, CELL_HEIGHT as f32],
+                    position: [(col as u32 * cell_width) as f32, 0.0],
+                    size: [cell_width as f32, cell_height as f32],
                     glyph_offset: [0.0, 0.0],
                     glyph_size: [0.0, 0.0],
                     uv_offset: [0.0, 0.0],
@@ -713,7 +724,8 @@ impl WgpuRenderer {
         let manager = &app.manager;
         let active_idx = manager.active;
         // Bottom row: anchored to the window's bottom edge.
-        let y = ((total_rows * CELL_HEIGHT as usize).saturating_sub(STATUS_BAR_HEIGHT as usize)) as f32;
+        let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
+        let y = (total_rows.saturating_sub(1) as u32 * cell_height) as f32;
 
         // Build the status text.
         let (status_text, text_color) = match &manager.broadcast {
@@ -736,8 +748,8 @@ impl WgpuRenderer {
         // Fill the status bar background.
         for col_idx in 0..cols {
             instances.push(CellInstance {
-                position: [(col_idx as u32 * CELL_WIDTH) as f32, y],
-                size: [CELL_WIDTH as f32, CELL_HEIGHT as f32],
+                position: [(col_idx as u32 * cell_width) as f32, y],
+                size: [cell_width as f32, cell_height as f32],
                 glyph_offset: [0.0, 0.0],
                 glyph_size: [0.0, 0.0],
                 uv_offset: [0.0, 0.0],
@@ -762,8 +774,8 @@ impl WgpuRenderer {
             };
 
             instances[col] = CellInstance {
-                position: [(col as u32 * CELL_WIDTH) as f32, y],
-                size: [CELL_WIDTH as f32, CELL_HEIGHT as f32],
+                position: [(col as u32 * cell_width) as f32, y],
+                size: [cell_width as f32, cell_height as f32],
                 glyph_offset,
                 glyph_size,
                 uv_offset,
@@ -794,6 +806,7 @@ impl WgpuRenderer {
             return false;
         }
         self.cached_glyph_count = count;
+        self.atlas_full = false;
 
         // Clear the atlas and the map — we rebuild both from scratch.
         let mut atlas = vec![0u8; (ATLAS_SIZE * ATLAS_SIZE) as usize];
@@ -831,7 +844,7 @@ impl WgpuRenderer {
             // Does it fit vertically? If not, the atlas is full. Skip the
             // glyph (it won't render, but we won't crash).
             if cur_y + padded_h > ATLAS_SIZE {
-                log::warn!("glyph atlas full ({}x{}); skipping glyph {:?}", ATLAS_SIZE, ATLAS_SIZE, c);
+                self.atlas_full = true;
                 self.atlas_map.insert((c, bold, italic), AtlasRect { x: 0, y: 0, w: 0, h: 0 });
                 continue;
             }
@@ -893,12 +906,13 @@ impl Renderer for WgpuRenderer {
         let mut tracker = self.mod_tracker;
         let mut mouse = self.mouse_tracker;
         let (cols, rows) = self.size();
+        let metrics = self.glyph_cache.metrics();
         let _ = self.event_loop.pump_events(
             Some(std::time::Duration::from_millis(50)),
             |event, elwt| {
                 let _ = crate::ui::event::winit_translate::translate_event(
                     &event, &mut tracker, &mut mouse, elwt,
-                    CELL_WIDTH, CELL_HEIGHT, cols, rows,
+                    metrics.cell_width, metrics.cell_height, cols, rows,
                 );
             },
         );
@@ -941,12 +955,13 @@ impl Renderer for WgpuRenderer {
         let mut tracker = self.mod_tracker;
         let mut mouse = self.mouse_tracker;
         let (cols, rows) = self.size();
+        let metrics = self.glyph_cache.metrics();
         let timeout = Some(std::time::Duration::from_millis(timeout_ms));
 
         let status = self.event_loop.pump_events(timeout, |event, elwt| {
             if let Some(app_ev) = crate::ui::event::winit_translate::translate_event(
                 &event, &mut tracker, &mut mouse, elwt,
-                CELL_WIDTH, CELL_HEIGHT, cols, rows,
+                metrics.cell_width, metrics.cell_height, cols, rows,
             ) {
                 collected.push(app_ev);
             }
@@ -984,24 +999,37 @@ impl Renderer for WgpuRenderer {
             log::debug!("wgpu surface reconfigured to {}x{}", size.width, size.height);
         }
 
+        let font_changed = self.glyph_cache.set_font(&app.config.ui.font, app.font_pixels(self.window.scale_factor()));
+        if self.glyph_cache.set_braille(&app.config.ui.braille) || font_changed {
+            self.cached_glyph_count = 0; // pack the atlas again
+            self.atlas_map.clear();
+        }
+        let metrics = self.glyph_cache.metrics();
+
         // Update uniforms.
         let elapsed = self.start_time.elapsed().as_secs_f32();
         let uniforms = Uniforms {
             resolution: [self.config.width as f32, self.config.height as f32],
             time: elapsed,
             linear: f32::from(u8::from(self.config.format.is_srgb())),
+            underline: [metrics.underline.0 as f32, metrics.underline.1 as f32],
+            strikeout: [metrics.strikeout.0 as f32, metrics.strikeout.1 as f32],
         };
         self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));
 
-        if self.glyph_cache.set_braille(&app.config.ui.braille) {
-            self.cached_glyph_count = 0; // pack the atlas again
-        }
         // Build instances, then upload the atlas if this frame rasterized
         // new glyphs, then REBUILD the instances so they carry the fresh UV
         // rects — otherwise every first-seen character renders blank for a
         // frame (its instance was built against the empty atlas map).
         let mut instances = self.build_instances(app);
         if self.maybe_upload_atlas() {
+            if self.atlas_full {
+                // Keep only the glyphs on screen now.
+                self.glyph_cache.clear();
+                self.build_instances(app);
+                self.cached_glyph_count = 0;
+                self.maybe_upload_atlas();
+            }
             instances = self.build_instances(app);
         }
 
@@ -1078,8 +1106,9 @@ impl Renderer for WgpuRenderer {
         // space between them. The PTY is told exactly how many rows fit in
         // the terminal area so the shell's line wrapping matches what's
         // on screen.
-        let cols = (self.config.width / CELL_WIDTH).max(2) as u16;
-        let total_rows = self.config.height / CELL_HEIGHT;
+        let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
+        let cols = (self.config.width / cell_width).max(2) as u16;
+        let total_rows = self.config.height / cell_height;
         // Subtract 2 rows: tab bar (top) + status bar (bottom).
         let term_rows = total_rows.saturating_sub(2).max(1) as u16;
         (cols, term_rows)

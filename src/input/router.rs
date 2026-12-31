@@ -76,7 +76,8 @@ impl InputRouter {
                 Command::Quit => return InputAction::Quit,
                 // Clipboard commands need the App layer (clipboard backend +
                 // session selection); hand them up instead of dropping them.
-                Command::CopySelection | Command::PasteClipboard | Command::PastePrimary => {
+                Command::CopySelection | Command::PasteClipboard | Command::PastePrimary
+                | Command::FontLarger | Command::FontSmaller | Command::FontReset => {
                     return InputAction::Command(cmd.clone())
                 }
                 other => {

@@ -57,6 +57,8 @@ return {
     theme = theme,           -- dynamic!
     focus = "click",
     braille = "blocks",      -- or "dots"
+    font = "",               -- family name or font file
+    font_size = 14,
   },
 
   -- Default profile name

@@ -69,6 +69,12 @@ pub enum Command {
     ScrollToTop,
     /// Jump the viewport back to the live bottom.
     ScrollToBottom,
+    /// Make the font of the window larger.
+    FontLarger,
+    /// Make the font of the window smaller.
+    FontSmaller,
+    /// Back to the configured font size.
+    FontReset,
     /// Open the command palette.
     OpenPalette,
     /// Reset the active terminal (clear + send RIS).
@@ -118,6 +124,9 @@ impl Command {
             ("ScrollPageDown", None) => Some(Command::ScrollPageDown),
             ("ScrollToTop", None) => Some(Command::ScrollToTop),
             ("ScrollToBottom", None) => Some(Command::ScrollToBottom),
+            ("FontLarger", None) => Some(Command::FontLarger),
+            ("FontSmaller", None) => Some(Command::FontSmaller),
+            ("FontReset", None) => Some(Command::FontReset),
             ("OpenPalette", None) => Some(Command::OpenPalette),
             ("ResetTerminal", None) => Some(Command::ResetTerminal),
             ("Quit", None) => Some(Command::Quit),
@@ -148,6 +157,9 @@ impl Command {
             CommandEntry { command: Command::ScrollToTop,        name: "Scroll to Top",              category: "Scrollback" },
             CommandEntry { command: Command::ScrollToBottom,     name: "Scroll to Bottom",           category: "Scrollback" },
             CommandEntry { command: Command::ResetTerminal,      name: "Reset Terminal",             category: "Terminal" },
+            CommandEntry { command: Command::FontLarger,         name: "Larger Font",                category: "UI" },
+            CommandEntry { command: Command::FontSmaller,        name: "Smaller Font",               category: "UI" },
+            CommandEntry { command: Command::FontReset,          name: "Normal Font Size",           category: "UI" },
             CommandEntry { command: Command::OpenPalette,        name: "Open Command Palette",       category: "UI" },
             CommandEntry { command: Command::Quit,               name: "Quit",                       category: "App" },
         ]
@@ -175,6 +187,9 @@ impl fmt::Display for Command {
             Command::ScrollPageDown => write!(f, "Scroll Page Down"),
             Command::ScrollToTop => write!(f, "Scroll to Top"),
             Command::ScrollToBottom => write!(f, "Scroll to Bottom"),
+            Command::FontLarger => write!(f, "Larger Font"),
+            Command::FontSmaller => write!(f, "Smaller Font"),
+            Command::FontReset => write!(f, "Normal Font Size"),
             Command::OpenPalette => write!(f, "Open Command Palette"),
             Command::ResetTerminal => write!(f, "Reset Terminal"),
             Command::Quit => write!(f, "Quit"),
