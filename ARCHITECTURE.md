@@ -176,10 +176,11 @@ All three real backends render the full grid (text, colors, cursor,
 selection highlight, tab bar, status bar) and accept mouse input
 (selection, SGR reporting to the child, wheel scrollback). Remaining
 backend gaps, in rough priority order: the command palette overlay is
-only drawn by the TUI backend, inline images and hyperlink underlines
-aren't composited by any backend yet, and bold/italic rasterization
-falls back to the regular glyph (`GlyphCache::rasterize` ignores the
-style flags).
+only drawn by the TUI backend, and inline images and hyperlink underlines
+aren't composited by any backend yet. Bold and italic are made from the
+regular font file (`GlyphCache::rasterize`); block and line characters are
+drawn by `ui/boxdraw.rs`, not the font. Characters missing in DejaVu Sans
+Mono, such as Chinese, show as an empty box.
 
 ## 7. Backend selection — `BackendRegistry`
 

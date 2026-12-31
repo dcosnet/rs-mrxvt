@@ -84,7 +84,8 @@ Three opt-in feature flags extend the terminal in orthogonal directions:
 - **Themed rendering** — both GUI renderers resolve `ui.theme` /
   `[custom_themes]` per frame, matching the TUI colors.
 - **Shared glyph cache** — `ab_glyph` rasterizes glyphs on demand; both
-  backends use the same cache.
+  backends use the same cache. Block and line characters are drawn to fill
+  the cell, so ANSI art and frames have no gaps.
 - **Pseudo-transparency + per-tab fading** (planned) — `[transparency]`
   config and the fade model already parse; the renderer-side shader/
   compositing wiring is the next step.

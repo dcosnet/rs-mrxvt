@@ -1,5 +1,26 @@
 # Changelog — rs-mrxvt
 
+## 0.1.3 — 2026-12-30
+
+### Fixed
+
+- Block characters (halves, quarters, eighths, shades) and lines came from
+  the font and left gaps between cells. The window now draws U+2500 to
+  U+259F itself (`src/ui/boxdraw.rs`), so ANSI art and frames are closed.
+  The same goes for the sixths, eighths, slopes, triangles and shades of
+  newer art (U+1FB00 to U+1FB9F, U+1CD00 to U+1CDE5), which the font lacks.
+  Dashed lines and diagonals still come from the font.
+- Shades are a solid blend of text and background color. The software
+  renderer rounded each part on its own, so a shade over its own color came
+  out one step darker than the block next to it.
+- The wgpu renderer showed every color too bright: sRGB values were handed
+  to the graphics card as linear ones.
+- Bold and italic text was drawn like plain text; underline, strikethrough
+  and hidden text were ignored in the window. The text mode now passes on
+  strikethrough, hidden text and all kinds of underline.
+- The text mode sent 24-bit colors to every terminal. Where the terminal
+  does not take them, it uses the nearest of the 256 colors.
+
 ## 0.1.2 — 2026-12-25
 
 ### Fixed

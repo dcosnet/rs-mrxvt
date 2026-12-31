@@ -60,8 +60,7 @@ use crate::ui::glyph::GlyphCache;
 use crate::ui::Renderer;
 
 /// Cell dimensions in pixels.
-const CELL_WIDTH: u32 = 8;
-const CELL_HEIGHT: u32 = 16;
+use super::glyph::{BASELINE, CELL_HEIGHT, CELL_WIDTH};
 const FONT_PIXEL_SIZE: f32 = 14.0;
 
 /// CPU-rasterized renderer.
@@ -366,6 +365,10 @@ fn render_terminal_grid(
             fill_rect(pixmap, cell_x, cell_y, CELL_WIDTH, CELL_HEIGHT, bg);
 
             // Render the glyph.
+            use alacritty_terminal::term::cell::Flags;
+            if cell.flags.contains(Flags::HIDDEN) {
+                continue;
+            }
             if cell.c != ' ' && cell.c != '\0' {
                 draw_glyph(
                     pixmap,
@@ -377,6 +380,12 @@ fn render_terminal_grid(
                     cell.flags.contains(alacritty_terminal::term::cell::Flags::BOLD),
                     cell.flags.contains(alacritty_terminal::term::cell::Flags::ITALIC),
                 );
+            }
+            if cell.flags.intersects(Flags::ALL_UNDERLINES) {
+                fill_rect(pixmap, cell_x, cell_y + BASELINE as u32 + 1, CELL_WIDTH, 1, fg);
+            }
+            if cell.flags.contains(Flags::STRIKEOUT) {
+                fill_rect(pixmap, cell_x, cell_y + BASELINE as u32 - 4, CELL_WIDTH, 1, fg);
             }
         }
     }
@@ -481,9 +490,8 @@ fn draw_glyph(
     // backend) so both rasterizers draw identical layouts. Centering the
     // bitmap in the cell ignores the font's bearings and makes tall glyphs
     // (|, brackets) sit visibly higher than short ones.
-    let baseline = CELL_HEIGHT as f32 - 3.0;
     let start_x = cell_x + g.bearing_x.max(0.0) as u32;
-    let start_y = cell_y + (baseline + g.bearing_y).max(0.0) as u32;
+    let start_y = cell_y + (BASELINE + g.bearing_y).max(0.0) as u32;
 
     // Composite the glyph onto the pixmap (alpha-blend over background).
     let pm_w = pixmap.width();
@@ -509,14 +517,10 @@ fn draw_glyph(
             let dst_b = dst.blue() as u32;
             let a = alpha;
             let inv_a = 255 - a;
-            // Source is fully opaque color, so premultiplication is just r*a/255.
-            let src_r = r as u32 * a / 255;
-            let src_g = gr as u32 * a / 255;
-            let src_b = b as u32 * a / 255;
-            // Result premultiplied = src + dst * (1 - alpha_a/255).
-            let out_r = (src_r + dst_r * inv_a / 255) as u8;
-            let out_g = (src_g + dst_g * inv_a / 255) as u8;
-            let out_b = (src_b + dst_b * inv_a / 255) as u8;
+            // Rounded once for the sum: a shade of a color over the same
+            // color has to give exactly that color.
+            let mix = |src: u8, dst: u32| ((src as u32 * a + dst * inv_a + 127) / 255) as u8;
+            let (out_r, out_g, out_b) = (mix(r, dst_r), mix(gr, dst_g), mix(b, dst_b));
             // Final alpha is 255 (we drew over a fully-opaque background).
             if let Some(c) = tiny_skia::PremultipliedColorU8::from_rgba(out_r, out_g, out_b, 255) {
                 pixels[pidx] = c;

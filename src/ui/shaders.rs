@@ -38,15 +38,15 @@
 //! - `size`: vec2<f32> — cell size in pixels (CELL_WIDTH × CELL_HEIGHT)
 //! - `uv_offset`: vec2<f32> — top-left of glyph rect in atlas (0..1 UV)
 //! - `uv_size`: vec2<f32> — size of glyph rect in atlas (0..1 UV)
-//! - `bg_color`: vec4<f32> — background color (linear RGBA)
-//! - `fg_color`: vec4<f32> — foreground color (linear RGBA)
-//! - `flags`: u32 — bit 0: has_glyph, bit 1: bold, bit 2: italic
+//! - `bg_color`: vec4<f32> — background color (sRGB)
+//! - `fg_color`: vec4<f32> — foreground color (sRGB)
+//! - `flags`: u32 — bit 0: has_glyph, bit 1: underline, bit 2: strikethrough
 
 pub const SHADER_SOURCE: &str = r#"
 struct Uniforms {
     resolution: vec2<f32>,
     time: f32,
-    padding: f32,
+    linear: f32,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -156,6 +156,17 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
+    // Underline just below the baseline, strikethrough across small letters.
+    let row = floor(in.cell_pixel.y);
+    if ((in.flags & 2u) != 0u && row == 14.0) || ((in.flags & 4u) != 0u && row == 9.0) {
+        color = in.fg_color;
+    }
+
+    if uniforms.linear > 0.5 {
+        let low = color.rgb / 12.92;
+        let high = pow((color.rgb + 0.055) / 1.055, vec3<f32>(2.4));
+        color = vec4<f32>(select(high, low, color.rgb <= vec3<f32>(0.04045)), color.a);
+    }
     return color;
 }
 "#;

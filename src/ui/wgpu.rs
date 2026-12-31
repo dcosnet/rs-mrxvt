@@ -60,8 +60,7 @@ use crate::ui::glyph::GlyphCache;
 use crate::ui::shaders::SHADER_SOURCE;
 use crate::ui::Renderer;
 
-const CELL_WIDTH: u32 = 8;
-const CELL_HEIGHT: u32 = 16;
+use super::glyph::{BASELINE, CELL_HEIGHT, CELL_WIDTH};
 const FONT_PIXEL_SIZE: f32 = 14.0;
 const ATLAS_SIZE: u32 = 1024;
 /// Padding between glyphs in the atlas (pixels). Prevents linear-filter
@@ -73,10 +72,10 @@ const TAB_BAR_HEIGHT: u32 = CELL_HEIGHT;
 /// Height of the status bar in pixels (one cell row).
 const STATUS_BAR_HEIGHT: u32 = CELL_HEIGHT;
 
-// ─── Modern color palette (linear RGB, 0..1) ─────────────────────────────
+// ─── Modern color palette (sRGB, 0..1) ─────────────────────────────
 //
 // Chrome colors (tab bar / status bar) are fixed; grid cell colors come
-// from the configured theme (see `current_theme` / `ansi_to_linear`).
+// from the configured theme (see `current_theme` / `ansi_to_f32`).
 const COLOR_TABBAR_BG: [f32; 4] = [0.10, 0.10, 0.13, 1.0];   // tab bar bg
 const COLOR_TAB_INACTIVE_BG: [f32; 4] = [0.12, 0.12, 0.16, 1.0];
 const COLOR_TAB_INACTIVE_FG: [f32; 4] = [0.55, 0.55, 0.62, 1.0];
@@ -142,7 +141,8 @@ impl CellInstance {
 struct Uniforms {
     resolution: [f32; 2],
     time: f32,
-    padding: f32,
+    /// 1.0 when the surface expects linear colors.
+    linear: f32,
 }
 
 pub struct WgpuRenderer {
@@ -272,11 +272,13 @@ impl WgpuRenderer {
         .map_err(|e| anyhow::anyhow!("requesting wgpu device: {e}"))?;
 
         let caps = surface.get_capabilities(&adapter);
+        // Our colors are sRGB values already: a plain format takes them as
+        // they are, for an sRGB one the shader converts them first.
         let format = caps
             .formats
             .iter()
             .copied()
-            .find(|f| f.is_srgb())
+            .find(|f| !f.is_srgb())
             .unwrap_or(caps.formats[0]);
         let size = window.inner_size();
         let config = wgpu::SurfaceConfiguration {
@@ -456,9 +458,8 @@ impl WgpuRenderer {
         let g = self.glyph_cache.get(ch, bold, italic);
         match self.atlas_map.get(&(ch, bold, italic)) {
             Some(rect) if rect.w > 0 && rect.h > 0 => {
-                let baseline = CELL_HEIGHT as f32 - 3.0;
                 let gx = g.bearing_x.max(0.0);
-                let gy = (baseline + g.bearing_y).max(0.0);
+                let gy = (BASELINE + g.bearing_y).max(0.0);
                 (
                     [
                         rect.x as f32 / ATLAS_SIZE as f32,
@@ -543,8 +544,8 @@ impl WgpuRenderer {
                     // The INVERSE cell flag means the renderer swaps fg/bg
                     // (alacritty stores the flag, not the swap).
                     let (mut fg, mut bg) = (
-                        ansi_to_linear(cell.fg, &theme),
-                        ansi_to_linear(cell.bg, &theme),
+                        ansi_to_f32(cell.fg, &theme),
+                        ansi_to_f32(cell.bg, &theme),
                     );
                     if cell.flags.contains(CellFlags::INVERSE) {
                         std::mem::swap(&mut fg, &mut bg);
@@ -572,9 +573,16 @@ impl WgpuRenderer {
 
                     let bold = cell.flags.contains(CellFlags::BOLD);
                     let italic = cell.flags.contains(CellFlags::ITALIC);
-                    let has_glyph = cell.c != ' ' && cell.c != '\0';
+                    let hidden = cell.flags.contains(CellFlags::HIDDEN);
+                    let has_glyph = cell.c != ' ' && cell.c != '\0' && !hidden;
 
-                    let flags = if has_glyph { 1u32 } else { 0u32 };
+                    let mut flags = u32::from(has_glyph);
+                    if !hidden && cell.flags.intersects(CellFlags::ALL_UNDERLINES) {
+                        flags |= 2;
+                    }
+                    if !hidden && cell.flags.contains(CellFlags::STRIKEOUT) {
+                        flags |= 4;
+                    }
 
                     let (uv_offset, uv_size, glyph_offset, glyph_size) = if has_glyph {
                         self.glyph_rects(cell.c, bold, italic)
@@ -974,7 +982,7 @@ impl Renderer for WgpuRenderer {
         let uniforms = Uniforms {
             resolution: [self.config.width as f32, self.config.height as f32],
             time: elapsed,
-            padding: 0.0,
+            linear: f32::from(u8::from(self.config.format.is_srgb())),
         };
         self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));
 
@@ -1082,7 +1090,7 @@ impl BackendFactory for WgpuFactory {
 
 // ─── Color conversion ────────────────────────────────────────────────────────
 
-fn ansi_to_linear(c: AnsiColor, theme: &crate::theme::Theme) -> [f32; 4] {
+fn ansi_to_f32(c: AnsiColor, theme: &crate::theme::Theme) -> [f32; 4] {
     let (r, g, b, a) = ansi_to_rgba_u8(c, theme);
     [
         r as f32 / 255.0,

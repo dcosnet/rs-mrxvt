@@ -420,7 +420,7 @@ fn render_terminal_grid(
                 if col_idx >= sel_start && col_idx < sel_end {
                     style = style
                         .remove_modifier(Modifier::REVERSED)
-                        .bg(Color::Rgb(60, 71, 100));
+                        .bg(rgb(60, 71, 100));
                 }
             }
 
@@ -459,7 +459,7 @@ fn cell_to_style(cell: &Cell, theme: &Theme) -> Style {
     if flags.contains(CellFlags::ITALIC) {
         style = style.add_modifier(Modifier::ITALIC);
     }
-    if flags.contains(CellFlags::UNDERLINE) {
+    if flags.intersects(CellFlags::ALL_UNDERLINES) {
         style = style.add_modifier(Modifier::UNDERLINED);
     }
     if flags.contains(CellFlags::INVERSE) {
@@ -468,33 +468,72 @@ fn cell_to_style(cell: &Cell, theme: &Theme) -> Style {
     if flags.contains(CellFlags::DIM) {
         style = style.add_modifier(Modifier::DIM);
     }
+    if flags.contains(CellFlags::STRIKEOUT) {
+        style = style.add_modifier(Modifier::CROSSED_OUT);
+    }
+    if flags.contains(CellFlags::HIDDEN) {
+        style = style.add_modifier(Modifier::HIDDEN);
+    }
     style
 }
 
+/// Whether the terminal around us takes 24-bit colors. tmux always does and
+/// converts them when it has to; GNU screen garbles them.
+fn exact_colors(var: impl Fn(&str) -> String) -> bool {
+    let term = var("TERM");
+    if term.starts_with("tmux") || (term.starts_with("screen") && !var("TMUX").is_empty()) {
+        return true;
+    }
+    !term.starts_with("screen")
+        && term != "linux"
+        && (matches!(var("COLORTERM").as_str(), "truecolor" | "24bit")
+            || ["-direct", "ghostty", "kitty", "alacritty", "foot", "wezterm"]
+                .iter()
+                .any(|t| term.contains(t)))
+}
+
+/// The nearest of the 240 fixed colors every 256-color terminal has.
+fn nearest_index(r: u8, g: u8, b: u8) -> u8 {
+    let dist = |x: [u8; 3]| -> i32 {
+        [r, g, b].iter().zip(x).map(|(a, b)| (*a as i32 - b as i32).pow(2)).sum()
+    };
+    (16..=255u8).min_by_key(|i| dist(index_rgb(*i))).unwrap_or(16)
+}
+
+/// Color of index 16-255: the 6x6x6 cube, then the gray ramp.
+fn index_rgb(i: u8) -> [u8; 3] {
+    if i >= 232 {
+        return [8 + (i - 232) * 10; 3];
+    }
+    let j = i.saturating_sub(16);
+    [j / 36, j / 6 % 6, j % 6].map(|v| if v == 0 { 0 } else { 55 + v * 40 })
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    static EXACT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *EXACT.get_or_init(|| cfg!(test) || exact_colors(|k| std::env::var(k).unwrap_or_default())) {
+        Color::Rgb(r, g, b)
+    } else {
+        Color::Indexed(nearest_index(r, g, b))
+    }
+}
+
 fn theme_rgb(c: crate::theme::Color) -> Color {
-    Color::Rgb(c.r, c.g, c.b)
+    rgb(c.r, c.g, c.b)
 }
 
 fn color_to_ratatui(c: AnsiColor, theme: &Theme) -> Color {
     match c {
         AnsiColor::Named(n) => named_to_ratatui(n, theme),
-        AnsiColor::Spec(rgb) => Color::Rgb(rgb.r, rgb.g, rgb.b),
+        AnsiColor::Spec(c) => rgb(c.r, c.g, c.b),
         AnsiColor::Indexed(i) => {
             // First 16 indices come from the theme's ANSI palette; the rest
             // are fixed hardware palettes (216-cube + 24-grayscale).
             if i < 16 {
                 theme_rgb(theme.ansi(i))
-            } else if (16..232).contains(&i) {
-                let j = i - 16;
-                let r = (j / 36) % 6;
-                let g = (j / 6) % 6;
-                let b = j % 6;
-                let to_byte = |v: u8| if v == 0 { 0 } else { 55 + v * 40 };
-                Color::Rgb(to_byte(r), to_byte(g), to_byte(b))
             } else {
-                // grayscale ramp
-                let v = 8 + (i - 232) * 10;
-                Color::Rgb(v, v, v)
+                let [r, g, b] = index_rgb(i);
+                rgb(r, g, b)
             }
         }
     }
@@ -817,5 +856,16 @@ mod tests {
         terminal
             .draw(|f| render_terminal_grid(f, &tab, f.area(), &sel, &theme::default_theme()))
             .unwrap();
+    }
+
+    #[test]
+    fn colors_fit_the_terminal_around_us() {
+        let on = |term: &str, colorterm: &str, tmux: &str| {
+            exact_colors(|k| match k { "TERM" => term, "COLORTERM" => colorterm, _ => tmux }.to_owned())
+        };
+        assert!(on("xterm-256color", "truecolor", "") && on("tmux-256color", "", "/tmp/x") && on("xterm-ghostty", "", ""));
+        assert!(on("screen-256color", "", "/tmp/x"), "tmux with the older TERM");
+        assert!(!on("screen", "truecolor", "") && !on("linux", "truecolor", "") && !on("xterm-256color", "", ""));
+        assert_eq!((nearest_index(0, 0x40, 0x74), nearest_index(255, 135, 0), nearest_index(128, 128, 128)), (24, 208, 244));
     }
 }

@@ -43,6 +43,12 @@ use std::collections::HashMap;
 use ab_glyph::{Font, FontVec, Glyph, PxScale, ScaleFont};
 use anyhow;
 
+/// Cell size in pixels, shared by both renderers.
+pub const CELL_WIDTH: u32 = 8;
+pub const CELL_HEIGHT: u32 = 16;
+/// Distance of the text baseline from the top of the cell.
+pub const BASELINE: f32 = CELL_HEIGHT as f32 - 3.0;
+
 /// A cached glyph: its rasterized bitmap plus placement info.
 #[derive(Debug, Clone)]
 pub struct CachedGlyph {
@@ -107,7 +113,18 @@ impl GlyphCache {
             .expect("glyph was either already cached or just inserted")
     }
 
-    fn rasterize(&self, c: char, _bold: bool, _italic: bool) -> CachedGlyph {
+    fn rasterize(&self, c: char, bold: bool, italic: bool) -> CachedGlyph {
+        let (cw, ch) = (CELL_WIDTH as usize, CELL_HEIGHT as usize);
+        if let Some(mask) = super::boxdraw::draw(c, cw, ch) {
+            return CachedGlyph {
+                width: cw,
+                height: ch,
+                pixels: mask.into_iter().flat_map(|a| [255, 255, 255, a]).collect(),
+                bearing_x: 0.0,
+                bearing_y: -BASELINE,
+                advance: CELL_WIDTH as f32,
+            };
+        }
         // `as_scaled` borrows; we use the borrow throughout this function.
         let scaled = self.font.as_scaled(self.scale);
         let glyph_id = self.font.glyph_id(c);
@@ -132,14 +149,21 @@ impl GlyphCache {
         };
 
         let bounds = outlined.px_bounds();
-        let width = bounds.width().max(1.0) as usize;
+        // There is one font file: bold is drawn twice, one pixel apart, and
+        // italic leans the rows above the baseline to the right.
+        let lean = |y: usize| {
+            if italic { ((ascent - bounds.min.y - y as f32) * 0.2).round().max(0.0) as usize } else { 0 }
+        };
+        let width = bounds.width().max(1.0) as usize + lean(0) + usize::from(bold);
         let height = bounds.height().max(1.0) as usize;
 
         let mut pixels = vec![0u8; width * height * 4];
         outlined.draw(|x, y, coverage| {
-            let x = x as usize;
             let y = y as usize;
-            if x < width && y < height {
+            for x in x as usize + lean(y)..=x as usize + lean(y) + usize::from(bold) {
+                if x >= width || y >= height {
+                    continue;
+                }
                 let alpha = (coverage.clamp(0.0, 1.0) * 255.0) as u8;
                 let idx = (y * width + x) * 4;
                 // White glyph with alpha = coverage (so callers can tint
@@ -147,7 +171,7 @@ impl GlyphCache {
                 pixels[idx] = 255;
                 pixels[idx + 1] = 255;
                 pixels[idx + 2] = 255;
-                pixels[idx + 3] = alpha;
+                pixels[idx + 3] = alpha.max(pixels[idx + 3]);
             }
         });
 
@@ -228,6 +252,16 @@ mod tests {
         assert!(g.height > 0);
         assert!(g.advance > 0.0);
         assert_eq!(g.pixels.len(), g.width * g.height * 4);
+    }
+
+    #[test]
+    fn bold_and_italic_differ_from_plain() {
+        let Ok(mut cache) = GlyphCache::new(13.0) else { return };
+        let ink = |g: &CachedGlyph| g.pixels.chunks(4).map(|p| p[3] as u32).sum::<u32>();
+        let plain = cache.get('l', false, false).clone();
+        assert!(ink(cache.get('l', true, false)) > ink(&plain));
+        let italic = cache.get('l', false, true);
+        assert!(italic.width > plain.width && ink(italic) == ink(&plain));
     }
 
     #[test]

@@ -46,6 +46,8 @@ pub mod palette;
 pub mod tui;
 
 #[cfg(feature = "gpu")]
+pub mod boxdraw;
+#[cfg(feature = "gpu")]
 pub mod glyph;
 #[cfg(feature = "gpu")]
 pub mod gpu_detect;
