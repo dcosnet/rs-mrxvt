@@ -178,7 +178,7 @@ selection highlight, tab bar, status bar) and accept mouse input
 backend gaps, in rough priority order: the command palette overlay is
 only drawn by the TUI backend, and inline images and hyperlink underlines
 aren't composited by any backend yet. Bold and italic are made from the
-regular font file (`GlyphCache::rasterize`); block and line characters are
+regular font file (`GlyphCache::rasterize`); block, line and braille characters are
 drawn by `ui/boxdraw.rs`, not the font. Characters missing in DejaVu Sans
 Mono, such as Chinese, show as an empty box.
 

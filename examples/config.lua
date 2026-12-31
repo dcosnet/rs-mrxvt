@@ -56,6 +56,7 @@ return {
     tabbar_height = 1,
     theme = theme,           -- dynamic!
     focus = "click",
+    braille = "blocks",      -- or "dots"
   },
 
   -- Default profile name

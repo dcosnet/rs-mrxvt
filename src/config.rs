@@ -221,6 +221,10 @@ pub struct UiConfig {
     /// Theme: "mrxvt" (classic green-on-black), "tokyo-night", "gruvbox".
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// Braille characters (U+2800 to U+28FF): "blocks" that touch (default,
+    /// for art) or "dots".
+    #[serde(default = "default_braille")]
+    pub braille: String,
 }
 
 impl Default for UiConfig {
@@ -231,6 +235,7 @@ impl Default for UiConfig {
             disable_palette: false,
             tabbar_height: default_tabbar_height(),
             theme: default_theme(),
+            braille: default_braille(),
         }
     }
 }
@@ -239,6 +244,7 @@ fn default_focus() -> String { "click".into() }
 fn default_true() -> bool { true }
 pub(crate) fn default_tabbar_height() -> u16 { 1 }
 fn default_theme() -> String { "mrxvt".into() }
+pub(crate) fn default_braille() -> String { "blocks".into() }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalConfig {

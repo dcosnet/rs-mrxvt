@@ -19,7 +19,7 @@
 
 
 //! Block and line characters, drawn to fill the cell: U+2500 to U+259F, the
-//! corner triangles, and the sixths, eighths, slopes and shades newer art
+//! corner triangles, braille (U+2800 to U+28FF), and the sixths, eighths, slopes and shades newer art
 //! uses (U+1FB00 to U+1FB9F, U+1CD00 to U+1CDE5).
 //!
 //! A font draws them for its own line height. In our fixed cell that leaves
@@ -135,6 +135,7 @@ pub fn draw(c: char, w: usize, h: usize) -> Option<Vec<u8>> {
             0x25e4 => x + y < 1.0,
             _ => x > y,
         }),
+        0x2800..=0x28ff => m.braille(code - 0x2800, |from, to| (from, to)),
         0x1fb00..=0x1fb3b => m.grid(SIXTHS[code - 0x1fb00], 3),
         0x1cd00..=0x1cde5 => m.grid(EIGHTHS[code - 0x1cd00], 4),
         0x1fb3c..=0x1fb67 => {
@@ -204,6 +205,20 @@ pub fn draw(c: char, w: usize, h: usize) -> Option<Vec<u8>> {
     Some(m.px)
 }
 
+/// Braille as square dots with gaps, where [`draw`] makes blocks that touch.
+/// Each dot is in the middle of its share of the cell, so that the spacing
+/// goes on in the next cell. `None` for other characters.
+pub fn braille_dots(c: char, w: usize, h: usize) -> Option<Vec<u8>> {
+    let bits = (c as usize).checked_sub(0x2800).filter(|b| *b < 256)?;
+    let mut m = Mask { w, h, px: vec![0; w * h] };
+    let size = ((w / 2).min(h / 4) / 2).max(1);
+    m.braille(bits, |from, to| {
+        let start = from + (to - from).saturating_sub(size) / 2;
+        (start, start + size)
+    });
+    Some(m.px)
+}
+
 struct Mask {
     w: usize,
     h: usize,
@@ -225,6 +240,20 @@ impl Mask {
             if bits >> i & 1 == 1 {
                 let (x, y) = (i % 2, i / 2);
                 self.fill(w * x / 2, h * y / rows, w * (x + 1) / 2, h * (y + 1) / rows, 255);
+            }
+        }
+    }
+
+    /// Braille: two columns by four rows. `part` says which pixels (from, to)
+    /// a dot takes of its share of the width or height.
+    fn braille(&mut self, bits: usize, part: impl Fn(usize, usize) -> (usize, usize)) {
+        let (w, h) = (self.w, self.h);
+        // Dots 1 to 8: the lowest row was added to the script last.
+        for (i, (col, row)) in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)].into_iter().enumerate() {
+            if bits >> i & 1 == 1 {
+                let (x0, x1) = part(w * col / 2, w * (col + 1) / 2);
+                let (y0, y1) = part(h * row / 4, h * (row + 1) / 4);
+                self.fill(x0, y0, x1, y1, 255);
             }
         }
     }
@@ -320,6 +349,56 @@ mod tests {
             let m = draw(c, 8, 16).unwrap_or_else(|| panic!("{code:x}"));
             assert!(m.iter().any(|v| *v > 0), "{code:x} is empty");
             assert_eq!(unicode_width::UnicodeWidthChar::width(c), Some(1), "{code:x}");
+        }
+    }
+
+    #[test]
+    fn braille_is_where_unicode_has_it() {
+        // Dots 1, 5 and 7: upper left, second row right, lowest row left.
+        let text = |m: Vec<u8>| -> Vec<String> {
+            m.chunks(8).map(|r| r.iter().map(|v| if *v > 0 { '#' } else { '.' }).collect()).collect()
+        };
+        let s = text(draw('\u{2851}', 8, 16).unwrap());
+        assert_eq!([&s[0], &s[3], &s[4], &s[7], &s[8], &s[11], &s[12], &s[15]],
+            ["####....", "####....", "....####", "....####", "........", "........", "####....", "####...."]);
+        let s = text(braille_dots('\u{2851}', 8, 16).unwrap());
+        assert_eq!(&s[..4], ["........", ".##.....", ".##.....", "........"]);
+        assert_eq!(&s[4..8], ["........", ".....##.", ".....##.", "........"]);
+        assert_eq!(&s[8..12], ["........"; 4]);
+        assert_eq!(&s[12..], ["........", ".##.....", ".##.....", "........"]);
+        for f in [draw, braille_dots] {
+            assert!(f('\u{2800}', 8, 16).unwrap().iter().all(|v| *v == 0), "blank");
+        }
+        assert!(braille_dots('a', 8, 16).is_none() && braille_dots('\u{2900}', 8, 16).is_none());
+    }
+
+    #[test]
+    fn braille_blocks_equal_the_block_characters() {
+        for (braille, block) in [('\u{28ff}', '\u{2588}'), ('\u{2847}', '\u{258c}'), ('\u{281b}', '\u{2580}'), ('\u{28e4}', '\u{2584}')] {
+            assert_eq!(draw(braille, 8, 16), draw(block, 8, 16), "{braille} {block}");
+        }
+    }
+
+    #[test]
+    fn braille_works_in_every_cell_size() {
+        for (w, h) in (1..40).flat_map(|w| (1..80).map(move |h| (w, h))) {
+            for (f, dots) in [(draw as fn(char, usize, usize) -> _, false), (braille_dots, true)] {
+                let of = |bits: u32| f(char::from_u32(0x2800 + bits).unwrap(), w, h).unwrap();
+                let all = of(255);
+                let parts: Vec<_> = (0..8).map(|i| of(1 << i)).collect();
+                if dots || w > 1 && h > 3 {
+                    assert!(parts.iter().all(|d| d.contains(&255)), "{w}x{h}: a dot is missing");
+                }
+                for i in 0..w * h {
+                    let n = parts.iter().filter(|d| d[i] > 0).count();
+                    assert_eq!(n > 0, all[i] > 0, "{w}x{h}");
+                    if !dots {
+                        assert_eq!(n, 1, "{w}x{h}: blocks leave a gap or overlap");
+                    } else if w >= 4 && h >= 8 {
+                        assert!(n < 2, "{w}x{h}: dots overlap");
+                    }
+                }
+            }
         }
     }
 

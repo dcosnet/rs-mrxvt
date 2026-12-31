@@ -1,5 +1,15 @@
 # Changelog — rs-mrxvt
 
+## 0.1.4 — 2026-12-31
+
+### Fixed
+
+- Braille (U+2800 to U+28FF), used for graphs and art, showed as empty boxes,
+  because DejaVu Sans Mono lacks it. The window now draws it itself: as solid
+  blocks that touch, two by four per cell, or as evenly spaced dots with
+  `braille = "dots"` under `[ui]`. The idea of block braille is from the
+  Blopinus font by clort81.
+
 ## 0.1.3 — 2026-12-30
 
 ### Fixed

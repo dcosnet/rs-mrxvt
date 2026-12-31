@@ -148,6 +148,7 @@ pub fn parse_lua_config(source: &str) -> Result<Config> {
             disable_palette: opt_bool(&t, "disable_palette").unwrap_or(false),
             tabbar_height: opt_int(&t, "tabbar_height").unwrap_or_else(crate::config::default_tabbar_height),
             theme: opt_string(&t, "theme").unwrap_or_else(default_theme),
+            braille: opt_string(&t, "braille").unwrap_or_else(crate::config::default_braille),
         };
     }
 
@@ -407,6 +408,7 @@ mod tests {
                 always_show_tabs = false,
                 tabbar_height = 2,
                 focus = "follow",
+                braille = "dots",
               }
             }
         "#;
@@ -415,6 +417,7 @@ mod tests {
         assert!(!cfg.ui.always_show_tabs);
         assert_eq!(cfg.ui.tabbar_height, 2);
         assert_eq!(cfg.ui.focus, "follow");
+        assert_eq!(cfg.ui.braille, "dots");
     }
 
     #[test]
@@ -445,5 +448,7 @@ mod tests {
         let toml_cfg: Config = toml::from_str("").unwrap();
         assert_eq!(lua_cfg.terminal.cols, toml_cfg.terminal.cols);
         assert_eq!(lua_cfg.default_profile, toml_cfg.default_profile);
+        assert_eq!(parse_lua_config("return { ui = {} }").unwrap().ui.braille, toml_cfg.ui.braille);
+        assert_eq!(toml_cfg.ui.braille, "blocks");
     }
 }

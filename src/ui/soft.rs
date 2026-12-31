@@ -190,6 +190,7 @@ impl Renderer for SoftRenderer {
                 .map_err(|e| anyhow::anyhow!("resizing softbuffer surface: {e}"))?;
         }
 
+        self.glyph_cache.set_braille(&app.config.ui.braille);
         // Resolve the configured theme once per frame (hot-reload picks it
         // up on the next frame automatically).
         let theme = crate::theme::resolve(&app.config.ui.theme, &app.config.custom_themes)

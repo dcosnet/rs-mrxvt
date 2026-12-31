@@ -76,6 +76,8 @@ pub struct GlyphCache {
     scale: PxScale,
     /// (char, bold, italic) → CachedGlyph
     cache: HashMap<(char, bool, bool), CachedGlyph>,
+    /// Braille as dots, not as blocks (`ui.braille`).
+    braille_dots: bool,
 }
 
 impl GlyphCache {
@@ -92,7 +94,20 @@ impl GlyphCache {
             font,
             scale,
             cache: HashMap::new(),
+            braille_dots: false,
         })
+    }
+
+    /// Follow the `ui.braille` setting. Returns whether it changed, in which
+    /// case glyphs handed out earlier are out of date.
+    pub fn set_braille(&mut self, setting: &str) -> bool {
+        let dots = setting == "dots";
+        let changed = dots != self.braille_dots;
+        if changed {
+            self.braille_dots = dots;
+            self.cache.retain(|(c, ..), _| !('\u{2800}'..='\u{28ff}').contains(c));
+        }
+        changed
     }
 
     /// Look up (or rasterize on miss) a glyph.
@@ -115,7 +130,8 @@ impl GlyphCache {
 
     fn rasterize(&self, c: char, bold: bool, italic: bool) -> CachedGlyph {
         let (cw, ch) = (CELL_WIDTH as usize, CELL_HEIGHT as usize);
-        if let Some(mask) = super::boxdraw::draw(c, cw, ch) {
+        let dots = if self.braille_dots { super::boxdraw::braille_dots(c, cw, ch) } else { None };
+        if let Some(mask) = dots.or_else(|| super::boxdraw::draw(c, cw, ch)) {
             return CachedGlyph {
                 width: cw,
                 height: ch,
@@ -278,5 +294,17 @@ mod tests {
         cache.get('x', false, false);
         cache.get('x', false, false);
         assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn braille_follows_the_setting() {
+        let mut cache = GlyphCache::new(16.0).expect("glyph cache init failed");
+        let full = |cache: &mut GlyphCache| cache.get('\u{28ff}', false, false).pixels.chunks(4).all(|p| p[3] == 255);
+        assert!(full(&mut cache), "blocks are the default");
+        cache.get('a', false, false);
+        assert!(!cache.set_braille("blocks"));
+        assert!(cache.set_braille("dots") && !full(&mut cache));
+        assert!(cache.set_braille("a typo") && full(&mut cache));
+        assert_eq!(cache.len(), 2, "other glyphs stay");
     }
 }

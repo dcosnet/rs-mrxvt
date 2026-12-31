@@ -324,6 +324,17 @@ return {
 }
 ```
 
+## ⠿ Braille
+
+The window draws braille characters (U+2800 to U+28FF) as solid blocks, two
+by four per cell, so that art and graphs have no gaps. For real
+braille text or the usual look of graphs, choose dots:
+
+```toml
+[ui]
+braille = "dots"
+```
+
 ## 🎨 Themes
 
 Built-in true-color themes (set `ui.theme` in your config):

@@ -986,6 +986,9 @@ impl Renderer for WgpuRenderer {
         };
         self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));
 
+        if self.glyph_cache.set_braille(&app.config.ui.braille) {
+            self.cached_glyph_count = 0; // pack the atlas again
+        }
         // Build instances, then upload the atlas if this frame rasterized
         // new glyphs, then REBUILD the instances so they carry the fresh UV
         // rects — otherwise every first-seen character renders blank for a

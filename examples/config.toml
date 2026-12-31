@@ -35,6 +35,8 @@ theme = "mrxvt"             # built-ins: mrxvt | tokyo-night | gruvbox |
                             # dracula | solarized-dark | solarized-light,
                             # or a name from [custom_themes.*] below
 focus = "click"             # reserved (not honored by renderers yet)
+braille = "blocks"          # braille characters in the window: "blocks" that
+                            # touch (art, graphs) or "dots"
 
 # ──────────────────────────────────────────────────────────────────────────
 # Custom themes: full palette (16 ANSI colors + bg/fg/cursor, #RRGGBB),
