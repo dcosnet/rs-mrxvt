@@ -177,6 +177,13 @@ pub struct WgpuRenderer {
     start_time: std::time::Instant,
 }
 
+/// The part of the window the graphics card can draw. Asking for more than
+/// it can do ends the program.
+fn drawable(size: winit::dpi::PhysicalSize<u32>, device: &wgpu::Device) -> winit::dpi::PhysicalSize<u32> {
+    let max = device.limits().max_texture_dimension_2d;
+    winit::dpi::PhysicalSize::new(size.width.min(max), size.height.min(max))
+}
+
 /// A glyph's placement in the atlas texture (pixel coordinates).
 #[derive(Copy, Clone, Debug)]
 struct AtlasRect {
@@ -262,7 +269,7 @@ impl WgpuRenderer {
                     &wgpu::DeviceDescriptor {
                         label: Some("rs-mrxvt device"),
                         required_features: wgpu::Features::empty(),
-                        required_limits: wgpu::Limits::downlevel_defaults(),
+                        required_limits: crate::ui::gpu_detect::device_limits(&adapter),
                         memory_hints: wgpu::MemoryHints::Performance,
                     },
                     None,
@@ -280,7 +287,7 @@ impl WgpuRenderer {
             .copied()
             .find(|f| !f.is_srgb())
             .unwrap_or(caps.formats[0]);
-        let size = window.inner_size();
+        let size = drawable(window.inner_size(), &device);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
@@ -900,7 +907,7 @@ impl Renderer for WgpuRenderer {
 
         // Now that the window has its initial size, configure the surface
         // to match. This avoids a wasted first frame.
-        let size = self.window.inner_size();
+        let size = drawable(self.window.inner_size(), &self.device);
         if size.width > 0 && size.height > 0 {
             self.config.width = size.width;
             self.config.height = size.height;
@@ -967,7 +974,7 @@ impl Renderer for WgpuRenderer {
         // Resize surface if the window changed. We also force a reconfigure
         // when width/height are still 0 (first frame, or the WM hasn't sent
         // the initial configure event yet — rare but possible on Wayland).
-        let size = self.window.inner_size();
+        let size = drawable(self.window.inner_size(), &self.device);
         let needs_configure = size.width > 0 && size.height > 0
             && (size.width != self.config.width || size.height != self.config.height);
         if needs_configure {

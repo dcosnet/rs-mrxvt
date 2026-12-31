@@ -1,5 +1,14 @@
 # Changelog — rs-mrxvt
 
+## 0.1.5 — 2026-12-31
+
+### Fixed
+
+- The wgpu renderer ended the program when the window became wider or taller
+  than 2048 pixels, as on a large screen. It now uses the size the graphics
+  card really supports.
+- `gpu.min_texture_size` above 2048 turned down every graphics card.
+
 ## 0.1.4 — 2026-12-31
 
 ### Fixed

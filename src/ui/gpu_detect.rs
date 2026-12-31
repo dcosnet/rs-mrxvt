@@ -396,7 +396,7 @@ impl GpuDetect {
                     &wgpu::DeviceDescriptor {
                         label: Some("gpu-probe-validation"),
                         required_features: wgpu::Features::empty(),
-                        required_limits: wgpu::Limits::downlevel_defaults(),
+                        required_limits: device_limits(adapter),
                         memory_hints: wgpu::MemoryHints::Performance,
                     },
                     None,
@@ -523,6 +523,12 @@ impl GpuDetect {
                 .is_some()
         })
     }
+}
+
+/// What to ask of a graphics card: little, but textures as large as it can.
+/// The window is one, and the plain defaults end at 2048 pixels.
+pub fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
+    wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits())
 }
 
 #[cfg(test)]
