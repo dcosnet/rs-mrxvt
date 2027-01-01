@@ -1,5 +1,17 @@
 # Changelog — rs-mrxvt
 
+## 0.1.7 — 2026-12-31
+
+### Fixed
+
+- On Wayland (sway and others) the window never appeared: the program waited
+  for the compositor, which waited for the first picture. Output of a running
+  command also only showed up when a key or the mouse was used.
+- Fast typing lost characters in the window: of several keys waiting at once
+  only the first was used.
+- Inside another terminal, a paste of more than 1024 characters stopped until
+  the next key.
+
 ## 0.1.6 — 2026-12-31
 
 ### Added

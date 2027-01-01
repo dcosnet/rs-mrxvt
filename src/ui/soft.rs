@@ -44,6 +44,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use anyhow::Result;
+use super::event::wait_until;
 use winit::event_loop::EventLoop;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::WindowBuilder;
@@ -79,7 +80,7 @@ pub struct SoftRenderer {
     context: softbuffer::Context<Arc<winit::window::Window>>,
     surface: softbuffer::Surface<Arc<winit::window::Window>, Arc<winit::window::Window>>,
     glyph_cache: GlyphCache,
-    pending_events: Vec<crate::ui::event::AppEvent>,
+    pending_events: std::collections::VecDeque<crate::ui::event::AppEvent>,
 }
 
 impl SoftRenderer {
@@ -121,7 +122,7 @@ impl SoftRenderer {
             context,
             surface,
             glyph_cache,
-            pending_events: Vec::new(),
+            pending_events: Default::default(),
         })
     }
 }
@@ -137,8 +138,8 @@ impl Renderer for SoftRenderer {
 
     fn poll_event(&mut self, timeout_ms: u64) -> Result<Option<crate::ui::event::AppEvent>> {
         // If we have buffered events from a previous pump, return the oldest.
-        if !self.pending_events.is_empty() {
-            return Ok(self.pending_events.drain(..).next());
+        if let Some(ev) = self.pending_events.pop_front() {
+            return Ok(Some(ev));
         }
 
         // Pump the winit event loop. This processes window events (resize,
@@ -153,6 +154,9 @@ impl Renderer for SoftRenderer {
         let Metrics { cell_width, cell_height, .. } = self.glyph_cache.metrics();
         let timeout = Some(std::time::Duration::from_millis(timeout_ms));
 
+        // The timeout alone does not end the wait on Wayland: winit goes on
+        // waiting for an event, and a new window gets none before its first frame.
+        self.event_loop.set_control_flow(wait_until(timeout_ms));
         let status = self.event_loop.pump_events(timeout, |event, elwt| {
             if let Some(app_ev) = crate::ui::event::winit_translate::translate_event(
                 &event, &mut tracker, &mut mouse, elwt,

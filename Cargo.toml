@@ -1,6 +1,6 @@
 [package]
 name = "rs-mrxvt"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2021"
 rust-version = "1.75"
 authors = ["rs-mrxvt contributors"]
@@ -32,7 +32,9 @@ portable-pty = "0.9"
 
 # --- TUI rendering (cross-platform, distro-agnostic; default backend) ---
 ratatui = "0.29"
-crossterm = "0.28"
+# use-dev-tty: the other reader takes 1024 bytes of a paste and does not see
+# the rest until another key is pressed.
+crossterm = { version = "0.28", features = ["use-dev-tty"] }
 
 # --- Async + concurrency ---
 tokio = { version = "1", features = ["rt", "sync", "time", "macros", "io-util", "process", "fs"] }

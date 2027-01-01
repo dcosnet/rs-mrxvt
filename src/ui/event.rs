@@ -239,6 +239,12 @@ impl From<CrosstermKey> for AppEvent {
 
 // ─── winit translations (gpu feature: wgpu + softbuffer backends) ───────────
 
+/// Wake up after `ms` milliseconds at the latest.
+#[cfg(feature = "gpu")]
+pub fn wait_until(ms: u64) -> winit::event_loop::ControlFlow {
+    winit::event_loop::ControlFlow::WaitUntil(std::time::Instant::now() + std::time::Duration::from_millis(ms))
+}
+
 #[cfg(feature = "gpu")]
 pub mod winit_translate {
     use winit::event::{ElementState, Event, KeyEvent, WindowEvent};

@@ -42,6 +42,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use super::event::wait_until;
 use winit::event_loop::EventLoop;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::WindowBuilder;
@@ -173,7 +174,7 @@ pub struct WgpuRenderer {
     /// atlas. Built lazily by `rebuild_atlas` when new glyphs appear.
     /// Keyed the same way as `GlyphCache`'s internal map.
     atlas_map: std::collections::HashMap<(char, bool, bool), AtlasRect>,
-    pending_events: Vec<crate::ui::event::AppEvent>,
+    pending_events: std::collections::VecDeque<crate::ui::event::AppEvent>,
     start_time: std::time::Instant,
 }
 
@@ -453,7 +454,7 @@ impl WgpuRenderer {
             cached_glyph_count: 0,
             atlas_full: false,
             atlas_map: std::collections::HashMap::new(),
-            pending_events: Vec::new(),
+            pending_events: Default::default(),
             start_time: std::time::Instant::now(),
         })
     }
@@ -907,6 +908,9 @@ impl Renderer for WgpuRenderer {
         let mut mouse = self.mouse_tracker;
         let (cols, rows) = self.size();
         let metrics = self.glyph_cache.metrics();
+        // The timeout alone does not end the wait on Wayland: winit goes on
+        // waiting for an event, and a new window gets none before its first frame.
+        self.event_loop.set_control_flow(wait_until(50));
         let _ = self.event_loop.pump_events(
             Some(std::time::Duration::from_millis(50)),
             |event, elwt| {
@@ -938,8 +942,8 @@ impl Renderer for WgpuRenderer {
 
     fn poll_event(&mut self, timeout_ms: u64) -> Result<Option<crate::ui::event::AppEvent>> {
         // If we have buffered events from a previous pump, return the oldest.
-        if !self.pending_events.is_empty() {
-            return Ok(self.pending_events.drain(..).next());
+        if let Some(ev) = self.pending_events.pop_front() {
+            return Ok(Some(ev));
         }
 
         // Pump the winit event loop. This processes window events (resize,
@@ -958,6 +962,7 @@ impl Renderer for WgpuRenderer {
         let metrics = self.glyph_cache.metrics();
         let timeout = Some(std::time::Duration::from_millis(timeout_ms));
 
+        self.event_loop.set_control_flow(wait_until(timeout_ms));
         let status = self.event_loop.pump_events(timeout, |event, elwt| {
             if let Some(app_ev) = crate::ui::event::winit_translate::translate_event(
                 &event, &mut tracker, &mut mouse, elwt,
